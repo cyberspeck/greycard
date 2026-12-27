@@ -455,9 +455,10 @@ export component App inherits Window {
     /// Ctrl+V, or the menu's Paste settings: the sheet, over the
     /// selection.
     callback paste-asked();
-    /// A culling key over the browser: the text of it, and true when
-    /// it meant something. Rust reads the key, applies it to the
-    /// whole selection and writes the sidecars; the badges follow.
+    /// A culling key over the browser: its chord (a flag's is P, X, or
+    /// U, whatever was pressed, "Shift+" on it when held), and true when
+    /// it meant something. Rust reads the key, applies it to the whole
+    /// selection and writes the sidecars; the badges follow.
     callback meta-key(string) -> bool;
     /// The frame's own quarter turns, clockwise: the camera's
     /// orientation tag put right. Not an edit, so undo, the history
@@ -5464,16 +5465,19 @@ export component App inherits Window {
                 MenuItem {
                     // Menu bar: Frame › Flag
                     title: @tr("Pick");
+                    shortcut: root.menu-key("P", root.keys-rev, root.menu-live);
                     activated => { root.menu-chord("P", false); }
                 }
                 MenuItem {
                     // Menu bar: Frame › Flag
                     title: @tr("Reject");
+                    shortcut: root.menu-key("X", root.keys-rev, root.menu-live);
                     activated => { root.menu-chord("X", false); }
                 }
                 MenuItem {
                     // Menu bar: Frame › Flag
                     title: @tr("Unflag");
+                    shortcut: root.menu-key("U", root.keys-rev, root.menu-live);
                     activated => { root.menu-chord("U", false); }
                 }
             }
@@ -6581,7 +6585,7 @@ export component App inherits Window {
                     || chord == "5" || chord == "6" || chord == "7" || chord == "8" || chord == "9"
                     || chord == "P" || chord == "X" || chord == "U"
                     || chord == "Shift+P" || chord == "Shift+X" || chord == "Shift+U")
-                && root.meta-key(text)) {
+                && root.meta-key(chord)) {
                 return EventResult.accept;
             }
             // With the brush or a repair's patch in hand in Develop,

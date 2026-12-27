@@ -5540,7 +5540,7 @@ fn e_enters_culling_return_and_escape_leave_it_and_c_compares() {
     app.set_compare(1);
     press(&app, "3");
     press(&app, "x");
-    assert_eq!(*rated.borrow(), ["3", "x"]);
+    assert_eq!(*rated.borrow(), ["3", "X"]);
     press(&app, Key::Return);
     assert_eq!(*leaves.borrow(), 1);
     press(&app, Key::Escape);
