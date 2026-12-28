@@ -301,7 +301,7 @@ and says so when a catalog is from another version.
   as a [Lightroom preset's](presets-and-history.md#importing-presets-including-lightrooms)
   are, so they are a starting point rather than an exact match, and
   the report names what has no place here, such as masks, healed spots
-  and color noise reduction. A camera Lightroom shows brighter than
+  and color noise reduction. A camera Lightroom shows darker than
   greycard does, such as the Fujifilm GFX 100S II, has its exposure
   corrected on the way in.
 - Crops, with their angle, and a frame turned in Lightroom stands

@@ -332,7 +332,7 @@ always brings its look table.
 | **Midtones** | −2 to +2 EV | Lifts or sinks the middle of the picture and leaves its black and its brightest areas where they are. |
 | **Shadows** | −2 to +2 EV | Lifts or deepens the dark areas. |
 | **Whites** | −2 to +2 EV | Moves the white point: where the brightest tones reach white. Down, it also brings lights over white back under it. |
-| **Blacks** | −30% to +30% | Moves the black point. |
+| **Blacks** | −30% to +30% | Down moves the black point, so more of the dark tones go black. Up opens the deep shadows; black itself stays black. |
 
 **Auto**, in the section's header on a raw, sets Exposure, Highlights,
 Shadows, Whites, and Blacks from the picture's own histogram, as one
@@ -346,6 +346,9 @@ paper has a black of its own.
 **Highlights**, **Midtones**, and **Shadows** work on areas, not
 single pixels, so the texture inside a sky or a shadow keeps its
 contrast.
+
+**Highlights** pulls hardest in the bright mid-tones, up to 0.84 of a
+stop at ±2, and half as much on the brightest areas.
 
 **Midtones** finds the middle of the frame from the frame itself, as
 **Highlights** does: strongest half a stop under its middle tone, it fades
@@ -361,6 +364,8 @@ on areas and follows the frame rather than fixed places on the curve.
 does, and **Whites** works from the frame's middle tones upward rather
 than from a fixed mid grey, so a face under bright light answers both.
 Reach for **Whites** down on a hot spot or a blown sky.
+**Shadows** and **Blacks** don't follow the frame: they act on fixed
+dark tones, so look at them again after a change of **Exposure**.
 A frame edited with either before 0.7 opens a little differently.
 
 At **Exposure** 0, most raws open at one brightness, measured against

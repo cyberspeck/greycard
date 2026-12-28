@@ -202,8 +202,10 @@ You don't need this to edit, but it explains why the sliders behave
 as they do.
 
 greycard works on the light the camera recorded, not on screen
-brightness. Every slider acts on that light, and only at the very end
-does a display curve fit it to the screen. So:
+brightness. White balance, Detail, Light, and the color sliders act on
+that light, and then a display curve fits it to the screen. Curves,
+Color grading, Look, the Overlay vignette, Output sharpen, and Grain
+come after it and work on the finished picture. So:
 
 - **Exposure** is a true stop: +1 doubles the light, in the shadows
   and the highlights alike.
