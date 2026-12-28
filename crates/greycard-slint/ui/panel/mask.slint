@@ -502,6 +502,10 @@ export component AdjustmentsSection inherits Section {
     in-out property <bool> placing-into;
     in-out property <string> component-kind;
     in property <string> component-heading;
+    // How the chosen People shape is found, "Fast" or "Accurate"; empty
+    // for a shape with no such choice.
+    in property <string> part-way;
+    callback part-way-chosen(string);
     in-out property <float> brush-size;
     in-out property <float> brush-feather;
     in-out property <float> brush-flow;
@@ -901,7 +905,7 @@ export component AdjustmentsSection inherits Section {
             // Object) — a card with nothing in it but the row's own
             // name would say it twice.
             if root.component-kind != ""
-                && (root.has-feather || root.component-kind == "Linear" || root.component-kind == "Luminance" || root.component-kind == "Color" || root.component-kind == "Depth"): Rectangle {
+                && (root.has-feather || root.component-kind == "Linear" || root.component-kind == "Luminance" || root.component-kind == "Color" || root.component-kind == "Depth" || root.part-way != ""): Rectangle {
                 border-radius: Theme.radius-md;
                 background: Theme.base;
                 border-width: 1px;
@@ -928,6 +932,33 @@ export component AdjustmentsSection inherits Section {
                         scale: 100;
                         text: round(root.mask-feather * 100) + "%";
                         changed(v) => { root.view-changed(); }
+                    }
+                    // Facial skin, Eyebrows, and Eyes: asked of the
+                    // whole picture, or of each face enlarged.
+                    if root.part-way != "": HorizontalLayout {
+                        spacing: Theme.space-2;
+                        part-way-words := Text {
+                            accessible-role: none;
+                            // People mask: how a part of the face is found, Fast or Accurate
+                            text: @tr("Detection");
+                            color: Theme.text-secondary;
+                            font-size: Theme.font-xs;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        part-way-choice := Segmented {
+                            // The panel's Tab is the window's: no stop here.
+                            tab-stop: false;
+                            name: part-way-words.text;
+                            options: ["Fast", "Accurate"];
+                            // People mask: how a part of the face is found
+                            labels: [@tr("Fast"), @tr("Accurate")];
+                            // People mask: Fast and Accurate, at the pointer
+                            tips: [@tr("Looks at the whole picture once"), @tr("Looks at each face enlarged; takes longer")];
+                            current: root.part-way;
+                            picks: false;
+                            selected(v) => { root.part-way-chosen(v); }
+                        }
                     }
                     // A linear gradient's bend, -2 to 2 shown as -100 to
                     // +100 (`mask::MAX_CURVATURE`); the wheel over its

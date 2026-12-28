@@ -2531,6 +2531,10 @@ export component App inherits Window {
     // The chosen shape's card's header: its kind, numbered when the
     // mask holds more than one of it.
     in-out property <string> component-heading: "";
+    // How the chosen People shape is found, "Fast" or "Accurate"; empty
+    // for a shape with no such choice.
+    in property <string> part-way: "";
+    callback part-way-chosen(string);
     in-out property <float> brush-size: 0.05;
     in-out property <float> brush-feather: 0.5;
     in-out property <float> brush-flow: 1.0;
@@ -7498,6 +7502,8 @@ export component App inherits Window {
                                     placing-into <=> root.placing-into;
                                     component-kind <=> root.component-kind;
                                     component-heading: root.component-heading;
+                                    part-way: root.part-way;
+                                    part-way-chosen(a) => { root.part-way-chosen(a); }
                                     brush-size <=> root.brush-size;
                                     brush-feather <=> root.brush-feather;
                                     brush-flow <=> root.brush-flow;

@@ -1,0 +1,50 @@
+# Facial parts, a face at a time (2026-12-28)
+
+On a photo of ten people, Facial skin of everyone took in the eyes,
+brows, lips, and teeth of most of them and missed a face that Face
+found. The phrase is asked once, of the preview squashed to the model's
+1008 pixels, where a face in a group is a few dozen pixels. Someone who
+wants to soften skin and keep eyes sharp cannot use that mask.
+
+**The choice.** Facial skin, Eyebrows, and Eyes have a **Detection**
+row in the shape's settings. **Fast** is the way they were found
+before (`Route::Whole`) and stays the default, so no mask, preset, or
+sidecar changes. **Accurate** is a new route, `face`. Iris, Lips, and
+Teeth have their own crops already. Every other part is found on the
+whole picture as before.
+
+**The face route.** Every face is found on the preview, as the eye and
+mouth routes do. Each one's 1.3 × crop is encoded at the model's square,
+and the phrase is asked there. The mask is refined at the crop's own
+pixels. A face the phrase finds nothing in adds nothing. A picture of
+ten faces costs ten more encodings, and six crops are kept at most, so
+a second part on it encodes them again.
+
+**The features out of the skin.** For Facial skin the same encoding is
+asked for `eyes`, `eyebrows`, and `mouth`, all in the shipped phrase
+table, and their cells are cleared from the skin, grown by four cells.
+That is about a fiftieth of the face's width: room for lashes and the
+lips' edge. The refine spreads an edge over four and a half cells, so
+under a hundredth of the skin comes back at the feature's own edge.
+They are cut before the refine and as whole cells, not multiplied by
+one minus their soft masks: two soft edges multiplied would leave a rim
+that is neither skin nor eye.
+
+**A neighbor in the crop.** A crop can hold the edge of the next face,
+or all of a much smaller one, more coarsely than that face's own crop
+does. Pieces are drawn by their maximum, so skin over the neighbor's
+eyes would win over the hole in the neighbor's own piece. Each piece is
+therefore kept to its own face. A pixel belongs to the face it is
+nearest to, measured in that face's own widths and heights. Past the
+line between two faces a piece fades out over a tenth of the distance,
+so two faces cheek to cheek meet at full and leave no dark seam. Where
+two faces overlap in the picture, the line can run through the one
+behind, so a person picked can lose or gain a strip of cheek there.
+
+**The file.** A build before this keeps a part on the route `face` as it
+came but makes nothing of it, which shows another picture, so an edit
+with one holds a feature level of its own and an earlier build opens
+the file read-only (§724). A part on Fast holds none.
+
+Not measured: the masks on real photographs, and the time of a face on
+a GPU. The tests use a stand-in for the model that finds by color.

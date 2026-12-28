@@ -329,6 +329,30 @@ fn repick(
     false
 }
 
+/// The chosen shape found Accurate or Fast, as its card's row was
+/// pressed: its person stays, and so does a pick in hand for it. Whether
+/// the edit changed.
+fn way_chosen(st: &mut State, app: &App, accurate: bool) -> bool {
+    st.develop.edit = read_edit(app, &st.develop.edit, st.develop.target);
+    let chosen = app.get_component().max(0) as usize;
+    let Some(a) = st
+        .develop
+        .target
+        .and_then(|i| st.develop.edit.adjustments.get_mut(i))
+    else {
+        return false;
+    };
+    let Some(c) = a.mask.components.get_mut(chosen) else {
+        return false;
+    };
+    if c.shape.accurate().is_none_or(|now| now == accurate) {
+        return false;
+    }
+    c.shape.set_accurate(accurate);
+    crate::panel::mask::show_component(&a.mask, app);
+    true
+}
+
 /// A click on the picture while a person is to be picked: the person
 /// under it, if any. None when no person is being picked; else whether
 /// the edit changed.
@@ -573,6 +597,19 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>) {
                 return;
             };
             let changed = all_people(&mut state.borrow_mut(), &app);
+            if changed {
+                app.invoke_view_changed();
+            }
+        });
+    }
+    {
+        let (state, app_weak) = (state.clone(), app.as_weak());
+        app.on_part_way_chosen(move |way| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let accurate = way == crate::panel::mask::ACCURATE;
+            let changed = way_chosen(&mut state.borrow_mut(), &app, accurate);
             if changed {
                 app.invoke_view_changed();
             }
@@ -878,6 +915,116 @@ pub(crate) mod tests {
         );
         assert!(all_people(&mut st, &app));
         assert!(matches!(&shapes(&st)[0], Shape::Part { person: None, .. }));
+    }
+
+    /// The row on the chosen shape's card is there for the three parts
+    /// that can be found two ways alone. A press is one step of the
+    /// history, asks for the mask again, and undoes.
+    #[test]
+    fn a_part_is_found_fast_or_accurate_from_its_card() {
+        use slint::Model;
+        let app = window(1);
+        app.window()
+            .set_size(slint::LogicalSize::new(1500.0, 950.0));
+        let (state, _worker) = state_for(&app, folder(1));
+        app.invoke_select(0);
+        app.set_panel_tab("Masks".into());
+        app.invoke_new_mask();
+        let rest = || {
+            i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(
+                crate::panel::edit::SAVE_MS + 100,
+            ));
+            slint::platform::update_timers_and_animations();
+        };
+        let put = |shape: Shape| {
+            let mut st = state.borrow_mut();
+            st.develop.edit.adjustments[0].mask.components = vec![Component {
+                shape,
+                ..Default::default()
+            }];
+            show_edit(&st, &st.develop.edit, &app, st.develop.target);
+        };
+        let row = "AdjustmentsSection::part-way-choice";
+        let mut with_a_row = Vec::new();
+        let others = [Shape::Subject {}, Shape::skin()].into_iter();
+        for shape in PARTS
+            .iter()
+            .map(|p| Shape::of_kind(&format!("Part:{}", p.phrase)))
+            .chain(others)
+        {
+            put(shape.clone());
+            crate::testing::settle(&app);
+            if crate::testing::count_id(&app, row) == 1 {
+                with_a_row.push(shape.name());
+            }
+        }
+        assert_eq!(with_a_row, ["Facial skin", "Eyebrows", "Eyes"]);
+
+        let person = Some(two()[1].person());
+        let skin = |route| Shape::Part {
+            phrase: "facial skin".into(),
+            route,
+            person: person.clone(),
+        };
+        put(skin(Route::Whole));
+        app.invoke_view_changed();
+        rest();
+        crate::testing::settle(&app);
+        assert_eq!(app.get_part_way(), "Fast");
+        let steps = app.get_history_rows().row_count();
+        let press = |right: bool| {
+            let (at, size) = crate::testing::by_id(&app, row);
+            let x = if right { size.width - 12.0 } else { 12.0 };
+            crate::testing::click(&app, at.x + x, at.y + size.height / 2.0);
+            rest();
+        };
+        press(true);
+        assert_eq!(shapes(&state.borrow()), [skin(Route::Face)]);
+        assert_eq!(app.get_part_way(), "Accurate");
+        assert_eq!(app.get_history_rows().row_count(), steps + 1);
+        // The one chosen already: no step.
+        press(true);
+        assert_eq!(app.get_history_rows().row_count(), steps + 1);
+        app.invoke_undo();
+        assert_eq!(shapes(&state.borrow()), [skin(Route::Whole)]);
+        assert_eq!(app.get_part_way(), "Fast");
+    }
+
+    /// A part asking which person keeps its person and its pick when it
+    /// is found the other way, and the person clicked goes into it so.
+    #[test]
+    fn a_part_asking_keeps_its_person_when_found_the_other_way() {
+        let (app, state, _worker) = masks();
+        let people = two();
+        let hers = |route, p: &Candidate| Shape::Part {
+            phrase: "eyes".into(),
+            route,
+            person: Some(p.person()),
+        };
+        {
+            let mut st = state.borrow_mut();
+            st.develop.edit.adjustments[0]
+                .mask
+                .components
+                .push(Component {
+                    shape: hers(Route::Whole, &people[0]),
+                    ..Default::default()
+                });
+            show_edit(&st, &st.develop.edit, &app, st.develop.target);
+            let ask = Ask {
+                people: people.clone(),
+                guess: None,
+                why: Asking::Unsure,
+            };
+            asked(&mut st, &app, (1, 0), ask);
+        }
+        app.invoke_part_way_chosen("Accurate".into());
+        let mut st = state.borrow_mut();
+        assert_eq!(shapes(&st), [hers(Route::Face, &people[0])]);
+        assert_eq!(app.get_placing(), PICKING, "still asked");
+        let (x, y) = over(&st, &app, &people[1]);
+        assert_eq!(pressed(&mut st, &app, x, y), Some(true));
+        assert_eq!(shapes(&st), [hers(Route::Face, &people[1])]);
     }
 
     /// A shape taken up while a placed part asks which person puts the

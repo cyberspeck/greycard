@@ -559,6 +559,10 @@ pub(crate) fn component_invert(mask: &Mask) -> ModelRc<bool> {
     ))
 }
 
+/// How a People shape is found, as its card's row names it.
+const FAST: &str = "Fast";
+pub(crate) const ACCURATE: &str = "Accurate";
+
 /// Put the chosen shape's own controls on the panel.
 pub(crate) fn show_component(mask: &Mask, app: &App) {
     let i = (app.get_component().max(0) as usize).min(mask.components.len().saturating_sub(1));
@@ -578,11 +582,17 @@ pub(crate) fn show_component(mask: &Mask, app: &App) {
             show_range(&c.shape, app);
             app.set_component_kind(c.shape.name().into());
             app.set_component_heading(component_heading(mask, i).into());
+            app.set_part_way(match c.shape.accurate() {
+                Some(true) => ACCURATE.into(),
+                Some(false) => FAST.into(),
+                None => "".into(),
+            });
         }
         None => {
             app.set_has_feather(false);
             app.set_component_kind("".into());
             app.set_component_heading("".into());
+            app.set_part_way("".into());
         }
     }
 }
