@@ -180,8 +180,8 @@ the bar back on, or use the filmstrip's filter, to see or clear it.
 The grid's cell, in pixels, from 96 to 512; 176 by default. Type a
 size and press Enter, or close the menu. The toolbar's **Tile
 size** slider, **Ctrl+wheel** (**⌘+wheel** on a Mac), **+**, and **−**
-change it too, and the row shows where they left it. On a window too narrow for two frames
-across at this size, the grid lays them out smaller; the row keeps the one
+change it too, and the row shows where they left it. On a window too
+narrow for two frames across at this size, the grid lays them out smaller; the row keeps the one
 you set.
 
 ### Resize with the wheel

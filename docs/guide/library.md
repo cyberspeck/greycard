@@ -88,8 +88,8 @@ In the grid:
   sets the cell size anywhere from 96 to 512 px. **Ctrl+wheel**
   (**⌘+wheel** on a Mac), or **+** and **−**, step it through six
   sizes, and the slider follows. On a narrow window the slider steps
-  aside, and the largest size is held to two frames across. greycard remembers the size. To type one, or to
-  stop the wheel resizing, see [Settings](settings.md#cell-size).
+  aside, and the largest size is held to two frames across. greycard
+  remembers the size. To type one, or to stop the wheel resizing, see [Settings](settings.md#cell-size).
 - A color label tints the whole cell, in the grid and in the
   filmstrip. A filmstrip cell with no lines (see
   [The filmstrip's layout](#the-filmstrips-layout)) shows it as a thin
