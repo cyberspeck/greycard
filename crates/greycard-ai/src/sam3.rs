@@ -10,11 +10,11 @@
 //! model. The decoder returns the sixteen best queries whatever their
 //! score; the cut is ours ([`CUT`]).
 //!
-//! A part is asked one of three ways ([`Route`]): on the whole
-//! preview; or for the iris, the teeth and the lips, by cascade, each
-//! step a crop of the full-resolution picture encoded at the model's
-//! square: faces on the preview, the eyes (or the mouth) in a crop of
-//! each face, the phrase in a crop of each eye (or the mouth). Each
+//! A part is asked one of four ways ([`Route`]): on the whole preview;
+//! in a crop of each face; or for the iris, the teeth and the lips, by
+//! cascade, each step a crop of the full-resolution picture encoded at
+//! the model's square: faces on the preview, the eyes (or the mouth) in
+//! a crop of each face, the phrase in a crop of each eye (or the mouth). Each
 //! crop's mask is refined at the crop's own resolution and handed back
 //! with its place ([`Piece`]), for [`draw`] to put into the raster.
 //!
@@ -105,7 +105,11 @@ const MAPS: [(&str, [usize; 4]); 4] = [
 pub const FACE: &str = "face";
 pub const EYES: &str = "eyes";
 pub const MOUTH: &str = "mouth";
+pub const EYEBROWS: &str = "eyebrows";
 pub const PERSON: &str = "person";
+/// The part that loses the eyes, the eyebrows and the mouth when it is
+/// asked by [`Route::Face`].
+pub const FACIAL_SKIN: &str = "facial skin";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -820,6 +824,9 @@ pub enum Route {
     /// Faces on the preview; the best `mouth` in a 1.3 × crop of each
     /// face; the phrase in a 1.8 × crop of it.
     Mouth,
+    /// Faces on the preview; the phrase in a 1.3 × crop of each
+    /// ([`face_piece`]).
+    Face,
 }
 
 impl Route {
@@ -828,11 +835,12 @@ impl Route {
             Route::Whole => "whole",
             Route::Eye => "eye",
             Route::Mouth => "mouth",
+            Route::Face => "face",
         }
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
-        [Route::Whole, Route::Eye, Route::Mouth]
+        [Route::Whole, Route::Eye, Route::Mouth, Route::Face]
             .into_iter()
             .find(|r| r.name() == name)
     }
@@ -842,6 +850,19 @@ impl Route {
 const FACE_CROP: (f32, f32) = (1.3, 256.0);
 const EYE_CROP: (f32, f32) = (2.5, 96.0);
 const MOUTH_CROP: (f32, f32) = (1.8, 96.0);
+
+/// How far, in `MASK` cells of a face's crop, the eyes, the eyebrows
+/// and the mouth are grown before Facial skin loses them: about a
+/// fiftieth of the face's width, for the lashes and the lips' edge. The
+/// refine softens an edge over two of its windows, four and a half
+/// cells, so what it brings back at the feature's own edge is under a
+/// hundredth.
+const FEATURE_GROW: usize = 4;
+
+/// How far past the line between two faces a face's piece runs, fading
+/// out, as a share of the distance to the other: the two pieces meet
+/// there at full rather than each at half.
+const FACES_MEET: f32 = 0.1;
 
 /// A picture's encodings, kept so that a second phrase on the same
 /// picture or person costs only decodes: the preview's, and the crops'
@@ -1034,6 +1055,9 @@ pub fn find<S: Segment>(
     if route == Route::Whole {
         return whole(sam, presets, picture, phrase, who).map(|p| vec![p]);
     }
+    if route == Route::Face {
+        return by_face(sam, presets, picture, phrase, who);
+    }
     let boxes: Vec<[f32; 4]> = match who {
         Some(p) => vec![p.face],
         None => faces(sam, presets, picture)?
@@ -1109,13 +1133,123 @@ fn crop_piece<S: Segment>(
         Some(c) => c,
         None => (picture.region)(rect),
     };
-    let mask = union(&found.instances, CUT);
+    Ok(Some(refined(&crop, rect, &union(&found.instances, CUT))))
+}
+
+/// `mask` over `crop`, the picture's pixels in `rect`, refined as
+/// [`crop_piece`] says.
+fn refined(crop: &Rgb8, rect: Rect, mask: &Mask) -> Piece {
     let radius = (crop.width.max(crop.height) / 128).max(2);
-    let refined = refine(&mask, &crop.luma(), crop.width, crop.height, radius, 1e-3);
-    Ok(Some(Piece {
+    Piece {
         rect,
-        mask: refined,
-    }))
+        mask: refine(mask, &crop.luma(), crop.width, crop.height, radius, 1e-3),
+    }
+}
+
+/// The face route: a piece for each face, or for `who`'s alone, none
+/// for a face the phrase finds nothing in.
+fn by_face<S: Segment>(
+    sam: &mut S,
+    presets: &Presets,
+    picture: &mut Picture<S::Encoding>,
+    phrase: &Phrase,
+    who: Option<&Person>,
+) -> Result<Vec<Piece>> {
+    let faces: Vec<[f32; 4]> = faces(sam, presets, picture)?
+        .iter()
+        .map(|f| f.bbox)
+        .collect();
+    let mut pieces = Vec::new();
+    for face in who.map_or_else(|| faces.clone(), |p| vec![p.face]) {
+        let others: Vec<[f32; 4]> = faces
+            .iter()
+            .filter(|&&f| iou(f, face) <= SAME_FACE)
+            .copied()
+            .collect();
+        pieces.extend(face_piece(sam, presets, picture, phrase, face, &others)?);
+    }
+    Ok(pieces)
+}
+
+/// The phrase in the crop of `face`, refined as [`crop_piece`] does and
+/// kept to that face ([`keep_own`]). Facial skin loses the eyes, the
+/// eyebrows and the mouth found in the same crop, which SAM leaves in
+/// the skin of most faces: cut from the cells before the refine, so
+/// their edges are softened once, with the skin's.
+fn face_piece<S: Segment>(
+    sam: &mut S,
+    presets: &Presets,
+    picture: &mut Picture<S::Encoding>,
+    phrase: &Phrase,
+    face: [f32; 4],
+    others: &[[f32; 4]],
+) -> Result<Option<Piece>> {
+    let all = picture.whole();
+    let rect = square(all.place(face), FACE_CROP.0, picture.size, FACE_CROP.1);
+    let crop = (picture.region)(rect);
+    let enc = picture
+        .encodings
+        .crop_or(picture.key, rect, || sam.encode(&crop))?;
+    let found = sam.decode(enc, phrase)?;
+    if found.over(CUT).next().is_none() {
+        return Ok(None);
+    }
+    let mut mask = union(&found.instances, CUT);
+    if phrase.text == FACIAL_SKIN {
+        let mut features = vec![false; MASK * MASK];
+        for feature in [EYES, EYEBROWS, MOUTH] {
+            let found = sam.decode(enc, presets.get(feature)?)?;
+            for (on, v) in features.iter_mut().zip(union(&found.instances, CUT).data) {
+                *on |= v > CUT;
+            }
+        }
+        for (m, on) in mask
+            .data
+            .iter_mut()
+            .zip(dilate(&features, MASK, MASK, FEATURE_GROW))
+        {
+            if on {
+                *m = 0.0;
+            }
+        }
+    }
+    let mut piece = refined(&crop, rect, &mask);
+    let others: Vec<[f32; 4]> = others.iter().map(|&f| all.place(f)).collect();
+    keep_own(&mut piece, all.place(face), &others);
+    Ok(Some(piece))
+}
+
+/// `piece`, of the crop of `face`, without what is nearer one of the
+/// `others` (boxes in the picture's pixels), which a crop holds the edge
+/// of, or all of one much smaller: that face is drawn from its own
+/// crop, where it is larger, and is no part of a person picked.
+/// Nearness is measured in each face's own widths and heights, so the
+/// ellipse in a face's box is its own wherever no other's reaches in.
+fn keep_own(piece: &mut Piece, face: [f32; 4], others: &[[f32; 4]]) {
+    if others.is_empty() {
+        return;
+    }
+    let away = |f: [f32; 4], x: f32, y: f32| {
+        let [cx, cy] = center(f);
+        ((x - cx) / (f[2] - f[0]).max(1.0)).hypot((y - cy) / (f[3] - f[1]).max(1.0))
+    };
+    let (r, w) = (piece.rect, piece.mask.width);
+    let sx = r.width() as f32 / w as f32;
+    let sy = r.height() as f32 / piece.mask.height as f32;
+    for (i, v) in piece.mask.data.iter_mut().enumerate() {
+        if *v == 0.0 {
+            continue;
+        }
+        let x = r.x0 as f32 + ((i % w) as f32 + 0.5) * sx;
+        let y = r.y0 as f32 + ((i / w) as f32 + 0.5) * sy;
+        let theirs = others
+            .iter()
+            .map(|&f| away(f, x, y))
+            .fold(f32::MAX, f32::min)
+            .max(1e-6);
+        let past = away(face, x, y) / theirs - 1.0;
+        *v *= (1.0 - past / FACES_MEET).clamp(0.0, 1.0);
+    }
 }
 
 /// The whole route: the instances over the cut united, refined at the
@@ -3065,7 +3199,7 @@ mod tests {
 
     #[test]
     fn routes_are_named() {
-        for r in [Route::Whole, Route::Eye, Route::Mouth] {
+        for r in [Route::Whole, Route::Eye, Route::Mouth, Route::Face] {
             assert_eq!(Route::from_name(r.name()), Some(r));
         }
         assert_eq!(Route::from_name("nose"), None);
@@ -3081,6 +3215,9 @@ mod tests {
     const SKIN: [u8; 3] = [220, 180, 150];
     const IRIS: [u8; 3] = [40, 90, 200];
     const LIPS: [u8; 3] = [190, 60, 70];
+    const BROWS: [u8; 3] = [80, 50, 30];
+    /// A face the model finds, and no skin in it.
+    const VEIL: [u8; 3] = [40, 120, 60];
 
     impl Segment for Colors {
         type Encoding = Rgb8;
@@ -3090,7 +3227,10 @@ mod tests {
         }
         fn decode(&mut self, image: &Rgb8, phrase: &Phrase) -> Result<Found> {
             let colors: &[[u8; 3]] = match phrase.text.as_str() {
-                "face" | "person" => &[SKIN, IRIS, LIPS],
+                "face" | "person" => &[SKIN, IRIS, LIPS, BROWS, VEIL],
+                // As SAM 3 has it on most faces: the features in it.
+                "facial skin" => &[SKIN, IRIS, LIPS, BROWS],
+                "eyebrows" => &[BROWS],
                 "eyes" | "iris of the eye" => &[IRIS],
                 "mouth" | "lips" => &[LIPS],
                 _ => &[],
@@ -3164,6 +3304,8 @@ mod tests {
                 "person",
                 "iris of the eye",
                 "lips",
+                "facial skin",
+                "eyebrows",
                 "hair",
                 "upper body clothing",
             ]
@@ -3283,6 +3425,210 @@ mod tests {
         // crop, all in the full picture's pixels.
         assert_eq!(regions.len(), 4);
         assert!(regions.iter().all(|r| r.x1 <= 1600 && r.y1 <= 1200));
+    }
+
+    /// A picture of `size` with a face at each of `at` (left, top,
+    /// width, a height of 1.2 times it), of its skin, with brows, irises
+    /// and a mouth on one of `SKIN`.
+    fn faces_at(size: (usize, usize), at: &[([usize; 3], [u8; 3])]) -> Rgb8 {
+        let mut data = vec![90u8; size.0 * size.1 * 3];
+        for &([left, top, wide], skin) in at {
+            for y in 0..wide * 6 / 5 {
+                for x in 0..wide {
+                    let (u, v) = (x * 100 / wide, y * 100 / wide);
+                    let side = (20..40).contains(&u) || (60..80).contains(&u);
+                    let c = match v {
+                        _ if skin != SKIN => skin,
+                        25..32 if side => BROWS,
+                        45..57 if side => IRIS,
+                        85..97 if (35..65).contains(&u) => LIPS,
+                        _ => skin,
+                    };
+                    let i = ((top + y) * size.0 + left + x) * 3;
+                    data[i..i + 3].copy_from_slice(&c);
+                }
+            }
+        }
+        Rgb8::new(size.0, size.1, data)
+    }
+
+    /// `phrase` by `route` on `full`, seen by the model at a quarter of
+    /// its size, of person `who` (by their face's place among the
+    /// people) or of everyone: the pieces, their raster at that quarter,
+    /// and the crops encoded.
+    fn found_on(
+        full: &Rgb8,
+        route: Route,
+        phrase: &str,
+        who: Option<[f32; 2]>,
+    ) -> (Vec<Piece>, Mask, usize) {
+        let (w, h) = (full.width / 4, full.height / 4);
+        let preview = resample(full, w, h);
+        // The stand-in goes by exact colors: no blended ones.
+        let mut nearest = preview.clone();
+        for (i, p) in nearest.data.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+            let j = ((i / w * 4 + 2) * full.width + i % w * 4 + 2) * 3;
+            p.copy_from_slice(&full.data[j..j + 3]);
+        }
+        let luma = nearest.luma();
+        let mut region = |r: Rect| crop(full, r);
+        let mut encodings = Encodings::new(2);
+        let mut picture = Picture {
+            preview: &nearest,
+            luma: &luma,
+            size: (full.width, full.height),
+            key: 1,
+            region: &mut region,
+            encodings: &mut encodings,
+            matte: None,
+        };
+        let mut sam = Colors {
+            encoded: Vec::new(),
+        };
+        let presets = table();
+        let who = who.map(|[x, y]| {
+            people(&mut sam, &presets, &mut picture)
+                .unwrap()
+                .into_iter()
+                .find(|p| {
+                    (p.face[0]..p.face[2]).contains(&x) && (p.face[1]..p.face[3]).contains(&y)
+                })
+                .expect("someone there")
+        });
+        let pieces = find(
+            &mut sam,
+            &presets,
+            &mut picture,
+            route,
+            phrase,
+            who.as_ref(),
+        )
+        .expect("find");
+        let raster = Mask::new(w, h, draw(&pieces, (full.width, full.height), (w, h)));
+        (pieces, raster, sam.encoded.len() - 1)
+    }
+
+    #[test]
+    fn the_face_route_takes_the_features_out_of_the_skin() {
+        // A face 400 wide at (400, 200), 100 at (100, 50) in the raster.
+        let full = faces_at((1600, 1200), &[([400, 200, 400], SKIN)]);
+        let brow = (130, 78);
+        let (eye, mouth, lid) = ((130, 101), (150, 141), (130, 95));
+        let skin = [(150, 65), (150, 115), (110, 130), (130, 88)];
+        let (_, fast, crops) = found_on(&full, Route::Whole, FACIAL_SKIN, None);
+        assert_eq!(crops, 0, "the preview alone");
+        for (x, y) in [brow, eye, mouth] {
+            assert!(fast.at(x, y) > 0.8, "Fast keeps ({x}, {y})");
+        }
+        let (pieces, raster, crops) = found_on(&full, Route::Face, FACIAL_SKIN, None);
+        assert_eq!((pieces.len(), crops), (1, 1), "one encoding a face");
+        let r = pieces[0].rect;
+        assert_eq!(
+            (pieces[0].mask.width, pieces[0].mask.height),
+            (r.width(), r.height()),
+            "at the crop's own pixels"
+        );
+        for (x, y) in [brow, eye, mouth, lid] {
+            assert!(raster.at(x, y) < 0.05, "({x}, {y}): {}", raster.at(x, y));
+        }
+        for (x, y) in skin {
+            assert!(raster.at(x, y) > 0.85, "({x}, {y}): {}", raster.at(x, y));
+        }
+        // No rim: from the eye's middle down onto the cheek the mask
+        // only rises.
+        let down: Vec<f32> = (101..116).map(|y| raster.at(130, y)).collect();
+        assert!(down.windows(2).all(|p| p[1] >= p[0] - 0.02), "{down:?}");
+        // Eyes and Eyebrows by the same route are themselves, whole.
+        let (_, eyes, _) = found_on(&full, Route::Face, EYES, None);
+        assert!(eyes.at(130, 101) > 0.8 && eyes.at(170, 101) > 0.8);
+        assert!(eyes.at(130, 78) < 0.05 && eyes.at(150, 115) < 0.05);
+        let (_, brows, _) = found_on(&full, Route::Face, EYEBROWS, None);
+        assert!(brows.at(130, 78) > 0.8 && brows.at(130, 101) < 0.05);
+    }
+
+    #[test]
+    fn the_face_route_leaves_a_neighbor_to_their_own_crop() {
+        // A small face close beside a large one, whole in its crop.
+        let small = [820, 400, 80];
+        let full = faces_at((1600, 1200), &[([400, 200, 400], SKIN), (small, SKIN)]);
+        let (pieces, both, crops) = found_on(&full, Route::Face, FACIAL_SKIN, None);
+        assert_eq!((pieces.len(), crops), (2, 2));
+        let large = |p: &&Piece| p.rect.width() > 400;
+        let of_large = pieces.iter().find(large).unwrap();
+        let of_small = pieces.iter().find(|p| !large(p)).unwrap();
+        let at = |p: &Piece, x: usize, y: usize| p.mask.at(x - p.rect.x0, y - p.rect.y0);
+        assert!(of_large.rect.x1 >= 900, "the neighbor is in the crop");
+        // The small face's forehead, cheek and eye: nothing of the
+        // large one's crop there, and its own crop has them.
+        for (x, y) in [(860, 410), (860, 450), (844, 440)] {
+            assert_eq!(at(of_large, x, y), 0.0, "({x}, {y})");
+        }
+        assert!(at(of_small, 860, 450) > 0.8 && at(of_small, 844, 440) < 0.1);
+        assert!(both.at(215, 112) > 0.8 && both.at(150, 115) > 0.85);
+        // Either one picked: that face, and nothing of the other's.
+        let (one, raster, crops) = found_on(
+            &full,
+            Route::Face,
+            FACIAL_SKIN,
+            Some([600.0 / 1600.0, 0.35]),
+        );
+        assert_eq!((one.len(), crops), (1, 1));
+        assert!(raster.at(150, 115) > 0.85 && raster.at(215, 112) < 0.01);
+        let (one, raster, _) = found_on(
+            &full,
+            Route::Face,
+            FACIAL_SKIN,
+            Some([860.0 / 1600.0, 0.37]),
+        );
+        assert_eq!(one.len(), 1);
+        assert!(raster.at(215, 112) > 0.8 && raster.at(190, 115) < 0.01);
+    }
+
+    #[test]
+    fn two_faces_cheek_to_cheek_meet_without_a_seam() {
+        let (a, b) = ([100.0, 100.0, 200.0, 220.0], [200.0, 100.0, 300.0, 220.0]);
+        let rect = Rect {
+            x0: 80,
+            y0: 80,
+            x1: 320,
+            y1: 240,
+        };
+        let piece = |own, other| {
+            let mut p = Piece {
+                rect,
+                mask: Mask::new(240, 160, vec![1.0; 240 * 160]),
+            };
+            keep_own(&mut p, own, &[other]);
+            p
+        };
+        let (of_a, of_b) = (piece(a, b), piece(b, a));
+        let drawn = draw(&[of_a.clone(), of_b.clone()], (400, 300), (400, 300));
+        for x in 90..310 {
+            assert!(drawn[160 * 400 + x] > 0.99, "{x}: {}", drawn[160 * 400 + x]);
+        }
+        assert_eq!((of_a.mask.at(170, 80), of_b.mask.at(70, 80)), (0.0, 0.0));
+    }
+
+    #[test]
+    fn the_face_route_passes_over_a_face_with_nothing_in_it() {
+        let faces = [([200, 200, 300], VEIL), ([900, 200, 300], SKIN)];
+        let full = faces_at((1600, 1200), &faces);
+        let (pieces, raster, crops) = found_on(&full, Route::Face, FACIAL_SKIN, None);
+        assert_eq!((pieces.len(), crops), (1, 2), "both looked at");
+        assert!(raster.at(262, 110) > 0.85 && raster.at(87, 110) == 0.0);
+        let (pieces, _, _) = found_on(&full, Route::Face, FACIAL_SKIN, Some([350.0 / 1600.0, 0.3]));
+        assert!(pieces.is_empty());
+    }
+
+    #[test]
+    fn the_face_route_keeps_a_crop_inside_the_picture() {
+        // In the corner, larger with its margin than the room there.
+        let full = faces_at((1600, 1200), &[([0, 720, 400], SKIN)]);
+        let (pieces, raster, _) = found_on(&full, Route::Face, FACIAL_SKIN, None);
+        let r = pieces[0].rect;
+        assert!(r.x0 == 0 && (1199..=1200).contains(&r.y1), "{r:?}");
+        assert!(raster.at(1, 240) > 0.85 && raster.at(50, 298) > 0.85);
+        assert!(raster.at(30, 231) < 0.05, "an eye");
     }
 
     #[test]
