@@ -77,9 +77,10 @@ pub const HARMONY_LEVEL: u32 = 41;
 /// named number, settled at landing.
 pub const CREDIT_LEVEL: u32 = 42;
 
-/// The level of a People part asked a face at a time (Accurate): a
-/// named number, settled at landing.
-pub const FACE_ROUTE_LEVEL: u32 = 43;
+/// The level of a People part asked a face at a time: a named number,
+/// settled at landing. Not 43, which pull request 1146 takes for its
+/// fine edges.
+pub const FACE_ROUTE_LEVEL: u32 = 44;
 
 /// Every level, in order.
 pub const LEVELS: &[Level] = &[
@@ -358,8 +359,8 @@ pub const LEVELS: &[Level] = &[
     },
     // 2026-12-28: a People part asked a face at a time, in a mask
     // switched off or not. A build before it keeps the route as it came
-    // but makes nothing of the part, so it shows another picture. The
-    // part asked on the whole picture (Fast) holds nothing.
+    // but makes nothing of the part, so it shows another picture. A part
+    // asked on the whole picture holds nothing.
     Level {
         level: FACE_ROUTE_LEVEL,
         name: "Route::Face",
@@ -500,7 +501,7 @@ mod tests {
     /// level landed ahead of. This build would take a file at one for
     /// its own, so a release waits for them or gives them up; each
     /// leaves this list as it lands.
-    const PROMISED: &[u32] = &[];
+    const PROMISED: &[u32] = &[43];
 
     /// The levels run strictly up from the schema's next, by one, so
     /// none is ever skipped, but for those promised, or given twice, and
@@ -979,40 +980,45 @@ mod tests {
         }
     }
 
-    /// A part asked Accurate holds its level, switched off or not, and
-    /// reads back from a sidecar and a preset; asked Fast it holds none.
+    /// A part asked a face at a time holds its level, switched off or
+    /// not. One from before it was, asked on the whole picture, holds
+    /// none. Both read back as they were, from a sidecar and a preset.
     #[test]
-    fn an_accurate_part_holds_its_level_and_reads_back() {
-        let mut edit = Edit::default();
-        edit.adjustments.push(crate::Adjustment {
-            id: 1,
-            name: "Facial skin 1".into(),
-            ..Default::default()
-        });
-        let shapes = &mut edit.adjustments[0].mask.components;
-        shapes.push(crate::mask::Component {
-            shape: crate::mask::Shape::of_kind("Part:facial skin"),
-            ..Default::default()
-        });
-        assert_eq!(write_floor([&edit]), VERSION, "Fast");
-        edit.adjustments[0].mask.components[0]
-            .shape
-            .set_accurate(true);
-        for enabled in [true, false] {
-            edit.adjustments[0].mask.components[0].enabled = enabled;
-            assert_eq!(write_floor([&edit]), FACE_ROUTE_LEVEL);
-        }
-        let mut sidecar = Sidecar::default();
-        sidecar.record(edit.clone());
-        let read = Sidecar::from_json(&sidecar.to_json(), &Edit::default()).unwrap();
-        assert_eq!(read.current().adjustments, edit.adjustments);
-        let preset = crate::preset::Preset {
-            sections: vec![crate::preset::Section::Adjustments],
-            edit: edit.clone(),
-            ..Default::default()
+    fn a_part_asked_by_face_holds_its_level_and_an_old_one_none() {
+        use crate::mask::{Component, Route, Shape};
+        let old = Shape::Part {
+            phrase: "facial skin".into(),
+            route: Route::Whole,
+            person: None,
         };
-        let read = crate::preset::Preset::from_json(&preset.to_json()).unwrap();
-        assert_eq!(read.edit.adjustments, edit.adjustments);
+        let new = Shape::of_kind("Part:facial skin");
+        for (shape, level) in [(old, VERSION), (new, FACE_ROUTE_LEVEL)] {
+            for enabled in [true, false] {
+                let mut edit = Edit::default();
+                edit.adjustments.push(crate::Adjustment {
+                    id: 1,
+                    name: "Facial skin 1".into(),
+                    ..Default::default()
+                });
+                edit.adjustments[0].mask.components.push(Component {
+                    shape: shape.clone(),
+                    enabled,
+                    ..Default::default()
+                });
+                assert_eq!(write_floor([&edit]), level, "{shape:?}");
+                let mut sidecar = Sidecar::default();
+                sidecar.record(edit.clone());
+                let read = Sidecar::from_json(&sidecar.to_json(), &Edit::default()).unwrap();
+                assert_eq!(read.current().adjustments, edit.adjustments);
+                let preset = crate::preset::Preset {
+                    sections: vec![crate::preset::Section::Adjustments],
+                    edit: edit.clone(),
+                    ..Default::default()
+                };
+                let read = crate::preset::Preset::from_json(&preset.to_json()).unwrap();
+                assert_eq!(read.edit.adjustments, edit.adjustments);
+            }
+        }
     }
 
     /// An edit with the Negative section on holds its level, even

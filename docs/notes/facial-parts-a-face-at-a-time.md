@@ -6,12 +6,17 @@ found. The phrase is asked once, of the preview squashed to the model's
 1008 pixels, where a face in a group is a few dozen pixels. Someone who
 wants to soften skin and keep eyes sharp cannot use that mask.
 
-**The choice.** Facial skin, Eyebrows, and Eyes have a **Detection**
-row in the shape's settings. **Fast** is the way they were found
-before (`Route::Whole`) and stays the default, so no mask, preset, or
-sidecar changes. **Accurate** is a new route, `face`. Iris, Lips, and
-Teeth have their own crops already. Every other part is found on the
-whole picture as before.
+**One way.** Facial skin, Eyebrows, and Eyes from the People menu ask by
+a new route, `face`. A choice between it and the whole picture was built
+first and taken out again: a switch would ask everyone to find out which
+is better on their picture, and where the closer look falls short, that
+is to be mended rather than offered. Iris, Lips, and Teeth have their own
+crops already. Every other part is found on the whole picture as before.
+
+**Older masks.** A shape, preset, or sidecar with one of the three on the
+route `whole` keeps it, and so its mask, to the pixel: an edit someone
+finished does not change under them. Nothing in the window tells the two
+apart; adding the shape again gives the new one.
 
 **The face route.** Every face is found on the preview, as the eye and
 mouth routes do. Each one's 1.3 × crop is encoded at the model's square,
@@ -21,9 +26,9 @@ picture: nothing is drawn outside a crop, so a smaller one would end
 the mask in a straight line across the forehead. The mask is refined at
 the crop's own pixels, and at 2048 on the long side where it is larger:
 the raster is 2048 wide, and the filter over a whole picture of 45 MP
-would hold some 2.5 GB. A face the phrase finds nothing in adds nothing. A picture of
-ten faces costs ten more encodings, and six crops are kept at most, so
-a second part on it encodes them again.
+would hold some 2.5 GB. A face the phrase finds nothing in adds nothing.
+A picture of ten faces costs ten more encodings, and six crops are kept
+at most, so a second part on it encodes them again.
 
 **The features out of the skin.** For Facial skin the same encoding is
 asked for `eyes`, `eyebrows`, and `mouth`, all in the shipped phrase
@@ -52,8 +57,10 @@ behind, so a person picked can lose or gain a strip of cheek there.
 
 **The file.** A build before this keeps a part on the route `face` as it
 came but makes nothing of it, which shows another picture, so an edit
-with one holds a feature level of its own and an earlier build opens
-the file read-only (§724). A part on Fast holds none.
+with one holds a feature level of its own, 44, and an earlier build opens
+the file read-only (§724). A part on `whole` holds none. 43 is left to
+the fine edges of pull request 1146, and is on the levels' list of those
+promised until it lands.
 
 Not measured: the masks on real photographs, and the time of a face on
 a GPU. The tests use a stand-in for the model that finds by color.

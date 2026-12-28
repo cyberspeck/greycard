@@ -304,15 +304,15 @@ pub fn parts_words(per_frame: bool, (asks, nobody): (usize, usize)) -> String {
 
 /// The status line while a part is made on the CPU, before the run:
 /// a part takes seconds there, an eye's or a mouth's about thirty (an
-/// Iris took 29.8 s and Lips 8.7 s in a release build), one asked
-/// Accurate an encoding a face.
+/// Iris took 29.8 s and Lips 8.7 s in a release build), one asked a
+/// face at a time an encoding a face.
 pub fn part_on_cpu(route: &greycard_edit::mask::Route) -> &'static str {
     match route {
         greycard_edit::mask::Route::Eye | greycard_edit::mask::Route::Mouth => {
             "finding it on the CPU: an eye or mouth part takes about thirty seconds"
         }
         greycard_edit::mask::Route::Face => {
-            "finding it on the CPU: Accurate takes about ten seconds for each face"
+            "finding it on the CPU: this takes about ten seconds for each face"
         }
         _ => "finding it on the CPU: this takes several seconds",
     }

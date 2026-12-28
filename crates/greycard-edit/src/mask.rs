@@ -893,13 +893,15 @@ const fn part(
 /// The People menu, in order: the whole person on their own at the
 /// top, then Face, Body, Clothing. Clothing is by where it is worn, so
 /// Top asks for "upper body clothing", which takes a coat and the top
-/// under it as one.
+/// under it as one. Facial skin, Eyebrows, and Eyes were asked on the
+/// whole picture before: a shape from then keeps that route, and so its
+/// mask.
 pub const PARTS: &[PartKind] = &[
     part("Person", "Whole person", "person", Route::Whole),
     part("Face", "Face", "face", Route::Whole),
-    part("Face", "Facial skin", "facial skin", Route::Whole),
-    part("Face", "Eyebrows", "eyebrows", Route::Whole),
-    part("Face", "Eyes", "eyes", Route::Whole),
+    part("Face", "Facial skin", "facial skin", Route::Face),
+    part("Face", "Eyebrows", "eyebrows", Route::Face),
+    part("Face", "Eyes", "eyes", Route::Face),
     part("Face", "Iris", "iris of the eye", Route::Eye),
     part("Face", "Lips", "lips", Route::Mouth),
     part("Face", "Teeth", "teeth", Route::Mouth),
@@ -916,10 +918,6 @@ pub const PARTS: &[PartKind] = &[
 pub fn part_of(phrase: &str) -> Option<&'static PartKind> {
     PARTS.iter().find(|p| p.phrase == phrase)
 }
-
-/// The phrases of the parts that can be asked Fast, on the whole
-/// picture, or Accurate, in a crop of each face ([`Shape::accurate`]).
-const TWO_WAYS: [&str; 3] = ["facial skin", "eyebrows", "eyes"];
 
 /// A click for an object: on it, or (not positive) on what is not it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -1439,31 +1437,6 @@ impl Shape {
             Shape::Depth { .. } => "Depth",
             Shape::FillFrame {} => "Fill frame",
             Shape::Unknown => "Unknown shape",
-        }
-    }
-
-    /// Whether a part that can be asked two ways is asked Accurate, in
-    /// a crop of each face ([`Route::Face`]), rather than Fast, on the
-    /// whole picture; none for a shape with no such choice.
-    pub fn accurate(&self) -> Option<bool> {
-        match self {
-            Shape::Part { phrase, route, .. } if TWO_WAYS.contains(&phrase.as_str()) => match route
-            {
-                Route::Whole => Some(false),
-                Route::Face => Some(true),
-                Route::Eye | Route::Mouth | Route::Other(_) => None,
-            },
-            _ => None,
-        }
-    }
-
-    /// Ask a part Accurate or Fast, its person kept; a shape with no
-    /// such choice is left as it is.
-    pub fn set_accurate(&mut self, accurate: bool) {
-        if self.accurate().is_some()
-            && let Shape::Part { route, .. } = self
-        {
-            *route = if accurate { Route::Face } else { Route::Whole };
         }
     }
 
@@ -2865,55 +2838,29 @@ mod tests {
         assert!(her.is_learned() && !her.is_unknown());
     }
 
-    /// Facial skin, Eyebrows, and Eyes alone can be asked two ways: Fast
-    /// from the menu, and Accurate by a route of its own, which round
-    /// trips and keeps the person.
+    /// Facial skin, Eyebrows, and Eyes are asked a face at a time from
+    /// the menu, and no other part is. One from before that keeps its
+    /// route on the whole picture and its name, and is written as it was.
     #[test]
-    fn three_parts_are_asked_fast_or_accurate() {
-        let two_ways: Vec<&str> = PARTS
-            .iter()
-            .filter(|p| {
-                Shape::of_kind(&format!("Part:{}", p.phrase))
-                    .accurate()
-                    .is_some()
-            })
-            .map(|p| p.label)
-            .collect();
-        assert_eq!(two_ways, ["Facial skin", "Eyebrows", "Eyes"]);
-        assert_eq!(Shape::Subject {}.accurate(), None);
-        let her = Person {
-            signature: Signature {
-                kind: "colors-1".into(),
-                values: vec![0.5; 22],
-            },
-            at: [0.4, 0.3],
-            picture: None,
-        };
-        let mut skin = Shape::of_kind("Part:facial skin");
-        if let Shape::Part { person, .. } = &mut skin {
-            *person = Some(her.clone());
-        }
-        let fast = skin.clone();
-        assert_eq!(skin.accurate(), Some(false), "Fast is the default");
-        skin.set_accurate(true);
-        assert_eq!(
-            skin,
-            Shape::Part {
-                phrase: "facial skin".into(),
-                route: Route::Face,
-                person: Some(her),
+    fn three_parts_are_asked_by_face_and_an_old_one_stays() {
+        let by_face: Vec<_> = PARTS.iter().filter(|p| p.route == Route::Face).collect();
+        let labels: Vec<&str> = by_face.iter().map(|p| p.label).collect();
+        assert_eq!(labels, ["Facial skin", "Eyebrows", "Eyes"]);
+        for p in by_face {
+            let json = |route| {
+                let phrase = p.phrase;
+                format!(r#"{{"kind":"part","phrase":"{phrase}","route":"{route}"}}"#)
+            };
+            let new = Shape::of_kind(&format!("Part:{}", p.phrase));
+            assert_eq!(serde_json::to_string(&new).unwrap(), json("face"));
+            let old: Shape = serde_json::from_str(&json("whole")).unwrap();
+            assert_eq!(serde_json::to_string(&old).unwrap(), json("whole"));
+            assert_ne!(old, new);
+            for shape in [old, new] {
+                assert!(shape.is_learned() && !shape.is_unknown());
+                assert_eq!(shape.name(), p.label);
             }
-        );
-        assert_eq!((skin.accurate(), skin.is_unknown()), (Some(true), false));
-        let json = serde_json::to_string(&skin).unwrap();
-        assert!(json.contains(r#""route":"face""#), "{json}");
-        assert_eq!(serde_json::from_str::<Shape>(&json).unwrap(), skin);
-        skin.set_accurate(false);
-        assert_eq!(skin, fast);
-        // A part with one way keeps it.
-        let mut lips = lips_of(None);
-        lips.set_accurate(true);
-        assert_eq!(lips, lips_of(None));
+        }
     }
 
     #[test]
