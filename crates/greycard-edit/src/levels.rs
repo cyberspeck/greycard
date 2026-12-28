@@ -77,6 +77,10 @@ pub const HARMONY_LEVEL: u32 = 41;
 /// named number, settled at landing.
 pub const CREDIT_LEVEL: u32 = 42;
 
+/// The level of a People part asked a face at a time (Accurate): a
+/// named number, settled at landing.
+pub const FACE_ROUTE_LEVEL: u32 = 43;
+
 /// Every level, in order.
 pub const LEVELS: &[Level] = &[
     // 2026-11-27: a grain's Roughness away from its default. A build at
@@ -350,6 +354,29 @@ pub const LEVELS: &[Level] = &[
                 || e.adjustments
                     .iter()
                     .any(|a| a.look.grading.harmony.is_some())
+        },
+    },
+    // 2026-12-28: a People part asked a face at a time, in a mask
+    // switched off or not. A build before it keeps the route as it came
+    // but makes nothing of the part, so it shows another picture. The
+    // part asked on the whole picture (Fast) holds nothing.
+    Level {
+        level: FACE_ROUTE_LEVEL,
+        name: "Route::Face",
+        holds: |e| {
+            use crate::mask::{Route, Shape};
+            e.adjustments
+                .iter()
+                .flat_map(|a| &a.mask.components)
+                .any(|c| {
+                    matches!(
+                        c.shape,
+                        Shape::Part {
+                            route: Route::Face,
+                            ..
+                        }
+                    )
+                })
         },
     },
 ];
@@ -950,6 +977,42 @@ mod tests {
             edit.adjustments[0].mask.components[0].enabled = enabled;
             assert_eq!(write_floor([&edit]), FILL_FRAME_LEVEL);
         }
+    }
+
+    /// A part asked Accurate holds its level, switched off or not, and
+    /// reads back from a sidecar and a preset; asked Fast it holds none.
+    #[test]
+    fn an_accurate_part_holds_its_level_and_reads_back() {
+        let mut edit = Edit::default();
+        edit.adjustments.push(crate::Adjustment {
+            id: 1,
+            name: "Facial skin 1".into(),
+            ..Default::default()
+        });
+        let shapes = &mut edit.adjustments[0].mask.components;
+        shapes.push(crate::mask::Component {
+            shape: crate::mask::Shape::of_kind("Part:facial skin"),
+            ..Default::default()
+        });
+        assert_eq!(write_floor([&edit]), VERSION, "Fast");
+        edit.adjustments[0].mask.components[0]
+            .shape
+            .set_accurate(true);
+        for enabled in [true, false] {
+            edit.adjustments[0].mask.components[0].enabled = enabled;
+            assert_eq!(write_floor([&edit]), FACE_ROUTE_LEVEL);
+        }
+        let mut sidecar = Sidecar::default();
+        sidecar.record(edit.clone());
+        let read = Sidecar::from_json(&sidecar.to_json(), &Edit::default()).unwrap();
+        assert_eq!(read.current().adjustments, edit.adjustments);
+        let preset = crate::preset::Preset {
+            sections: vec![crate::preset::Section::Adjustments],
+            edit: edit.clone(),
+            ..Default::default()
+        };
+        let read = crate::preset::Preset::from_json(&preset.to_json()).unwrap();
+        assert_eq!(read.edit.adjustments, edit.adjustments);
     }
 
     /// An edit with the Negative section on holds its level, even

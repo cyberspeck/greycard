@@ -65,8 +65,8 @@ use crate::{
     grain::Grain,
     harmony::{Harmony, Rule},
     levels::{
-        CURVATURE_LEVEL, FILL_EDGE_LEVEL, FILL_FRAME_LEVEL, HARMONY_LEVEL, NEGATIVE_LEVEL,
-        PERSPECTIVE_STRENGTH_LEVEL, QUICK_BRUSH_LEVEL,
+        CURVATURE_LEVEL, FACE_ROUTE_LEVEL, FILL_EDGE_LEVEL, FILL_FRAME_LEVEL, HARMONY_LEVEL,
+        NEGATIVE_LEVEL, PERSPECTIVE_STRENGTH_LEVEL, QUICK_BRUSH_LEVEL,
     },
     look::LutChoice,
 };
@@ -177,6 +177,7 @@ pub(crate) const LATER: &[(&str, u32, &str)] = &[
     ("enum Range::Shadows", HARMONY_LEVEL, "variant"),
     ("enum Range::Midtones", HARMONY_LEVEL, "variant"),
     ("enum Range::Highlights", HARMONY_LEVEL, "variant"),
+    ("enum Route::Face", FACE_ROUTE_LEVEL, "variant"),
 ];
 
 /// What a reader fills at 10, and the variants at 10: with their paths
@@ -455,6 +456,7 @@ fn route_enum() -> Enum<Route> {
         Route::Whole => "Whole",
         Route::Eye => "Eye",
         Route::Mouth => "Mouth",
+        Route::Face => "Face",
         Route::Other(_) => "Other(..)",
     })
 }
@@ -2127,6 +2129,7 @@ fn preset_variant_in_guide(ty: &str, name: &str) -> Option<(&'static str, &'stat
                 ("Whole", "`whole`"),
                 ("Eye", "`eye`"),
                 ("Mouth", "`mouth`"),
+                ("Face", "`face`"),
                 ("Other", "other strings"),
             ],
         ),

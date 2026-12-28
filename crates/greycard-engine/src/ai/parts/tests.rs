@@ -382,6 +382,12 @@ fn a_parts_cache_slot_is_its_persons() {
         ai.cached_path(&part(person(0.3)), None, 0),
         Some(her.clone())
     );
+    // Asked Accurate: a slot of its own beside Fast's.
+    let fast = Shape::of_kind("Part:facial skin");
+    let mut accurate = fast.clone();
+    accurate.set_accurate(true);
+    let slot = |shape: &Shape| ai.cached_path(shape, None, 0).expect("a path");
+    assert_ne!(slot(&fast), slot(&accurate));
     // The whole person: a slot of its own for each person too.
     let whole = |person| Shape::Part {
         phrase: "person".into(),
