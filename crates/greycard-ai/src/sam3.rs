@@ -3603,8 +3603,9 @@ mod tests {
         // The same places on both, and nothing to find on the second.
         let pictures = [ten(SKIN), ten(VEIL)];
         let presets = table();
-        // Each step: the picture, the part, and what it costs.
-        let runs: [&[(usize, Route, &str, (usize, usize))]; 4] = [
+        // The picture, the part, and what it costs.
+        type Step = (usize, Route, &'static str, (usize, usize));
+        let runs: [&[Step]; 4] = [
             &[
                 // The preview and ten crops; faces, and four a face.
                 (0, Route::Face, FACIAL_SKIN, (11, 41)),
@@ -3632,7 +3633,7 @@ mod tests {
         for run in runs {
             let mut kept = Encodings::new(6);
             for &(which, route, phrase, cost) in run {
-                let mut ask = |encodings: &mut _| {
+                let ask = |encodings: &mut _| {
                     let mut sam = Colors::default();
                     let pieces = on(&pictures[which], which as u64, encodings, |picture| {
                         find(&mut sam, &presets, picture, route, phrase, None).unwrap()
