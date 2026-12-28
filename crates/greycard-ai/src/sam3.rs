@@ -824,8 +824,8 @@ pub enum Route {
     /// Faces on the preview; the best `mouth` in a 1.3 × crop of each
     /// face; the phrase in a 1.8 × crop of it.
     Mouth,
-    /// Faces on the preview; the phrase in a 1.3 × crop of each
-    /// ([`face_piece`]).
+    /// Faces on the preview; the phrase in a 1.3 × crop of each, or in
+    /// the whole picture where that does not fit ([`face_piece`]).
     Face,
 }
 
@@ -852,12 +852,21 @@ const EYE_CROP: (f32, f32) = (2.5, 96.0);
 const MOUTH_CROP: (f32, f32) = (1.8, 96.0);
 
 /// How far, in `MASK` cells of a face's crop, the eyes, the eyebrows
-/// and the mouth are grown before Facial skin loses them: about a
-/// fiftieth of the face's width, for the lashes and the lips' edge. The
-/// refine softens an edge over two of its windows, four and a half
-/// cells, so what it brings back at the feature's own edge is under a
-/// hundredth.
+/// and the mouth are grown before Facial skin loses them, for the
+/// lashes and the lips' edge: about a fiftieth of the face's width where
+/// the crop is 1.3 times the face. It is more on a small face, whose
+/// crop is the least one (an eighteenth on a face 80 pixels high). In a
+/// crop of the whole picture it goes by the picture's shape, about a
+/// thirty-fifth across a face filling a 3:2 picture on its side, and
+/// less on an upright one. The refine softens an edge over
+/// two of its windows, four and a half cells, so what it brings back at
+/// the feature's own edge is under a hundredth.
 const FEATURE_GROW: usize = 4;
+
+/// The longest side a face's crop is refined at. A crop of one large
+/// face can be the whole picture, where the refine at its own pixels
+/// would take over a gigabyte, for a raster 2048 wide.
+const FACE_REFINE: usize = 2048;
 
 /// How far past the line between two faces a face's piece runs, fading
 /// out, as a share of the distance to the other: the two pieces meet
@@ -1136,8 +1145,8 @@ fn crop_piece<S: Segment>(
     Ok(Some(refined(&crop, rect, &union(&found.instances, CUT))))
 }
 
-/// `mask` over `crop`, the picture's pixels in `rect`, refined as
-/// [`crop_piece`] says.
+/// `mask` over `crop`, the picture in `rect`, refined at `crop`'s size
+/// as [`crop_piece`] says.
 fn refined(crop: &Rgb8, rect: Rect, mask: &Mask) -> Piece {
     let radius = (crop.width.max(crop.height) / 128).max(2);
     Piece {
@@ -1171,8 +1180,11 @@ fn by_face<S: Segment>(
     Ok(pieces)
 }
 
-/// The phrase in the crop of `face`, refined as [`crop_piece`] does and
-/// kept to that face ([`keep_own`]). Facial skin loses the eyes, the
+/// The phrase in the crop of `face`, refined as [`crop_piece`] does, at
+/// no more than [`FACE_REFINE`], and kept to that face ([`keep_own`]). A
+/// face the crop's square has no room for with its margin is asked for
+/// in the whole picture: nothing is drawn outside a crop, so a smaller
+/// one would cut the face off in a straight line. Facial skin loses the eyes, the
 /// eyebrows and the mouth found in the same crop, which SAM leaves in
 /// the skin of most faces: cut from the cells before the refine, so
 /// their edges are softened once, with the skin's.
@@ -1185,7 +1197,13 @@ fn face_piece<S: Segment>(
     others: &[[f32; 4]],
 ) -> Result<Option<Piece>> {
     let all = picture.whole();
-    let rect = square(all.place(face), FACE_CROP.0, picture.size, FACE_CROP.1);
+    let placed = all.place(face);
+    let longer = (placed[2] - placed[0]).max(placed[3] - placed[1]);
+    let rect = if FACE_CROP.0 * longer > picture.size.0.min(picture.size.1) as f32 {
+        all
+    } else {
+        square(placed, FACE_CROP.0, picture.size, FACE_CROP.1)
+    };
     let crop = (picture.region)(rect);
     let enc = picture
         .encodings
@@ -1213,9 +1231,16 @@ fn face_piece<S: Segment>(
             }
         }
     }
-    let mut piece = refined(&crop, rect, &mask);
+    let long = crop.width.max(crop.height);
+    let guide = if long > FACE_REFINE {
+        let to = |side: usize| (side * FACE_REFINE / long).max(1);
+        resample(&crop, to(crop.width), to(crop.height))
+    } else {
+        crop
+    };
+    let mut piece = refined(&guide, rect, &mask);
     let others: Vec<[f32; 4]> = others.iter().map(|&f| all.place(f)).collect();
-    keep_own(&mut piece, all.place(face), &others);
+    keep_own(&mut piece, placed, &others);
     Ok(Some(piece))
 }
 
@@ -3629,6 +3654,37 @@ mod tests {
         assert!(r.x0 == 0 && (1199..=1200).contains(&r.y1), "{r:?}");
         assert!(raster.at(1, 240) > 0.85 && raster.at(50, 298) > 0.85);
         assert!(raster.at(30, 231) < 0.05, "an eye");
+    }
+
+    #[test]
+    fn the_face_route_keeps_a_face_longer_than_the_short_side_whole() {
+        // An upright picture 1000 wide, the face 1152 high.
+        let full = faces_at((1000, 1500), &[([20, 150, 960], SKIN)]);
+        let (pieces, raster, _) = found_on(&full, Route::Face, FACIAL_SKIN, None);
+        let r = pieces[0].rect;
+        assert_eq!((r.x0, r.y0, r.x1, r.y1), (0, 0, 1000, 1500));
+        // The forehead, both cheeks and the chin.
+        for (x, y) in [(125, 47), (29, 205), (221, 205), (125, 315)] {
+            assert!(raster.at(x, y) > 0.85, "({x}, {y}): {}", raster.at(x, y));
+        }
+        assert!(raster.at(77, 160) < 0.05 && raster.at(173, 160) < 0.05);
+    }
+
+    #[test]
+    fn the_face_route_refines_a_large_crop_at_2048() {
+        // A face 1920 high: a crop of about 2496.
+        let full = faces_at((2800, 2800), &[([600, 400, 1600], SKIN)]);
+        let (pieces, raster, _) = found_on(&full, Route::Face, FACIAL_SKIN, None);
+        let p = &pieces[0];
+        assert!((2400..2600).contains(&p.rect.width()), "{:?}", p.rect);
+        assert_eq!((p.mask.width, p.mask.height), (2048, 2048));
+        // In its place: the cheek to its edge, not past it, and the eye.
+        for (x, y) in [(350, 380), (155, 340), (545, 340), (350, 570)] {
+            assert!(raster.at(x, y) > 0.85, "({x}, {y}): {}", raster.at(x, y));
+        }
+        for (x, y) in [(140, 340), (560, 340), (350, 90), (270, 304)] {
+            assert!(raster.at(x, y) < 0.05, "({x}, {y}): {}", raster.at(x, y));
+        }
     }
 
     #[test]

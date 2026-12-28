@@ -15,16 +15,25 @@ whole picture as before.
 
 **The face route.** Every face is found on the preview, as the eye and
 mouth routes do. Each one's 1.3 × crop is encoded at the model's square,
-and the phrase is asked there. The mask is refined at the crop's own
-pixels. A face the phrase finds nothing in adds nothing. A picture of
+and the phrase is asked there. Where that square has no room for the
+face and its margin, as on a tight headshot, the crop is the whole
+picture: nothing is drawn outside a crop, so a smaller one would end
+the mask in a straight line across the forehead. The mask is refined at
+the crop's own pixels, and at 2048 on the long side where it is larger:
+the raster is 2048 wide, and the filter over a whole picture of 45 MP
+would hold some 2.5 GB. A face the phrase finds nothing in adds nothing. A picture of
 ten faces costs ten more encodings, and six crops are kept at most, so
 a second part on it encodes them again.
 
 **The features out of the skin.** For Facial skin the same encoding is
 asked for `eyes`, `eyebrows`, and `mouth`, all in the shipped phrase
 table, and their cells are cleared from the skin, grown by four cells.
-That is about a fiftieth of the face's width: room for lashes and the
-lips' edge. The refine spreads an edge over four and a half cells, so
+That is about a fiftieth of the face's width, room for lashes and the
+lips' edge. It is more on a face under about 200 pixels, whose crop is
+the least one, 256 pixels (an eighteenth on a face 80 pixels high). In a
+crop of the whole picture it goes by the picture's shape: about a
+thirty-fifth across a face filling a 3:2 picture on its side, and less
+on an upright one. The refine spreads an edge over four and a half cells, so
 under a hundredth of the skin comes back at the feature's own edge.
 They are cut before the refine and as whole cells, not multiplied by
 one minus their soft masks: two soft edges multiplied would leave a rim
