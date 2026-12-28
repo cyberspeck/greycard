@@ -873,18 +873,37 @@ const FACE_REFINE: usize = 2048;
 /// there at full rather than each at half.
 const FACES_MEET: f32 = 0.1;
 
+/// How many phrases' answers in crops of faces are kept, the latest,
+/// each about 330 KB: the four the parts of a face ask, for the sixteen
+/// faces the decoder can find.
+const ANSWERS: usize = 4 * QUERIES;
+
+/// What a later part needs of a phrase found in a crop: the best
+/// instance's box, and the instances over the cut united.
+#[derive(Clone)]
+struct Answer {
+    bbox: [f32; 4],
+    mask: Mask,
+}
+
 /// A picture's encodings, kept so that a second phrase on the same
 /// picture or person costs only decodes: the preview's, and the crops'
 /// by their rectangle, the most recent `capacity` of them and at least
-/// the one in use (each about 117 MB). All of them belong to one key,
-/// the caller's name for the picture as rendered (the editor's base
-/// develop stamp): asked under another key, they are dropped first, so
-/// an encoding of one picture is never decoded for another.
+/// the one in use (each about 117 MB). With them what the parts of a
+/// face found, which outlasts a crop's encoding, so that nothing is
+/// asked twice: the faces' boxes, and the answers in the faces' crops
+/// ([`face_answer`]). All of it belongs to one key, the caller's name
+/// for the picture as rendered (the editor's base develop stamp): asked
+/// under another key, it is dropped first, so an encoding of one picture
+/// is never decoded for another.
 pub struct Encodings<E = Encoding> {
     key: Option<u64>,
     preview: Option<E>,
     crops: VecDeque<(Rect, E)>,
     capacity: usize,
+    faces: Option<Vec<[f32; 4]>>,
+    /// By crop and phrase; none where the phrase found nothing.
+    answers: VecDeque<(Rect, String, Option<Answer>)>,
 }
 
 impl<E> Encodings<E> {
@@ -894,6 +913,8 @@ impl<E> Encodings<E> {
             preview: None,
             crops: VecDeque::new(),
             capacity,
+            faces: None,
+            answers: VecDeque::new(),
         }
     }
 
@@ -901,6 +922,8 @@ impl<E> Encodings<E> {
         self.key = None;
         self.preview = None;
         self.crops.clear();
+        self.faces = None;
+        self.answers.clear();
     }
 
     /// The key the kept encodings belong to.
@@ -915,6 +938,12 @@ impl<E> Encodings<E> {
 
     pub fn has_preview(&self) -> bool {
         self.preview.is_some()
+    }
+
+    /// How many faces the parts of a face were looked for in, once one
+    /// of everyone was.
+    pub fn faces(&self) -> Option<usize> {
+        self.faces.as_ref().map(Vec::len)
     }
 
     /// Drops everything kept under another key.
@@ -998,17 +1027,36 @@ fn preview_found<S: Segment>(
     sam.decode(enc, phrase)
 }
 
-fn crop_found<S: Segment>(
+/// `phrase` in the crop `rect` of a face, asked once a picture; none
+/// where nothing is over the cut. The crop's pixels go into `rendered`
+/// where the model has to read them.
+fn face_answer<S: Segment>(
     sam: &mut S,
     picture: &mut Picture<S::Encoding>,
     rect: Rect,
     phrase: &Phrase,
-) -> Result<Found> {
+    rendered: &mut Option<Rgb8>,
+) -> Result<Option<Answer>> {
+    picture.encodings.keyed(picture.key);
+    let mut kept = picture.encodings.answers.iter();
+    if let Some((.., answer)) = kept.find(|(r, p, _)| *r == rect && *p == phrase.text) {
+        return Ok(answer.clone());
+    }
     let region = &mut *picture.region;
-    let enc = picture
-        .encodings
-        .crop_or(picture.key, rect, || sam.encode(&region(rect)))?;
-    sam.decode(enc, phrase)
+    let enc = picture.encodings.crop_or(picture.key, rect, || {
+        sam.encode(rendered.get_or_insert_with(|| region(rect)))
+    })?;
+    let found = sam.decode(enc, phrase)?;
+    let answer = found.over(CUT).next().map(|best| Answer {
+        bbox: best.bbox,
+        mask: union(&found.instances, CUT),
+    });
+    let answers = &mut picture.encodings.answers;
+    if answers.len() >= ANSWERS {
+        answers.pop_front();
+    }
+    answers.push_back((rect, phrase.text.clone(), answer.clone()));
+    Ok(answer)
 }
 
 /// The faces over the cut on the preview, best first, each face once
@@ -1020,6 +1068,22 @@ pub fn faces<S: Segment>(
 ) -> Result<Vec<Instance>> {
     let found = preview_found(sam, picture, presets.get(FACE)?)?;
     Ok(distinct(found.over(CUT).cloned().collect()))
+}
+
+/// The boxes of [`faces`], asked once a picture.
+fn face_boxes<S: Segment>(
+    sam: &mut S,
+    presets: &Presets,
+    picture: &mut Picture<S::Encoding>,
+) -> Result<Vec<[f32; 4]>> {
+    picture.encodings.keyed(picture.key);
+    if let Some(boxes) = &picture.encodings.faces {
+        return Ok(boxes.clone());
+    }
+    let found = faces(sam, presets, picture)?;
+    let boxes: Vec<[f32; 4]> = found.iter().map(|f| f.bbox).collect();
+    picture.encodings.faces = Some(boxes.clone());
+    Ok(boxes)
 }
 
 /// Two face boxes overlapping by more than this (intersection over
@@ -1069,10 +1133,7 @@ pub fn find<S: Segment>(
     }
     let boxes: Vec<[f32; 4]> = match who {
         Some(p) => vec![p.face],
-        None => faces(sam, presets, picture)?
-            .iter()
-            .map(|f| f.bbox)
-            .collect(),
+        None => face_boxes(sam, presets, picture)?,
     };
     let size = picture.size;
     let all = picture.whole();
@@ -1080,10 +1141,9 @@ pub fn find<S: Segment>(
     for face in boxes {
         let fcrop = square(all.place(face), FACE_CROP.0, size, FACE_CROP.1);
         let parts: Vec<([f32; 4], (f32, f32))> = if route == Route::Eye {
-            let eyes = crop_found(sam, picture, fcrop, presets.get(EYES)?)?;
-            let merged = union(&eyes.instances, CUT);
+            let eyes = face_answer(sam, picture, fcrop, presets.get(EYES)?, &mut None)?;
             // A face has two eyes: the two largest parts, left to right.
-            let mut parts = components(&merged, CUT);
+            let mut parts = eyes.map_or_else(Vec::new, |e| components(&e.mask, CUT));
             parts.sort_by_key(|b| std::cmp::Reverse((b[2] - b[0]) * (b[3] - b[1])));
             parts.truncate(2);
             parts.sort_by_key(|b| b[0]);
@@ -1095,10 +1155,7 @@ pub fn find<S: Segment>(
                 })
                 .collect()
         } else {
-            let mouths = crop_found(sam, picture, fcrop, presets.get(MOUTH)?)?;
-            mouths
-                .over(CUT)
-                .next()
+            face_answer(sam, picture, fcrop, presets.get(MOUTH)?, &mut None)?
                 .map(|m| (fcrop.place(m.bbox), MOUTH_CROP))
                 .into_iter()
                 .collect()
@@ -1164,10 +1221,7 @@ fn by_face<S: Segment>(
     phrase: &Phrase,
     who: Option<&Person>,
 ) -> Result<Vec<Piece>> {
-    let faces: Vec<[f32; 4]> = faces(sam, presets, picture)?
-        .iter()
-        .map(|f| f.bbox)
-        .collect();
+    let faces = face_boxes(sam, presets, picture)?;
     let mut pieces = Vec::new();
     for face in who.map_or_else(|| faces.clone(), |p| vec![p.face]) {
         let others: Vec<[f32; 4]> = faces
@@ -1204,21 +1258,19 @@ fn face_piece<S: Segment>(
     } else {
         square(placed, FACE_CROP.0, picture.size, FACE_CROP.1)
     };
-    let crop = (picture.region)(rect);
-    let enc = picture
-        .encodings
-        .crop_or(picture.key, rect, || sam.encode(&crop))?;
-    let found = sam.decode(enc, phrase)?;
-    if found.over(CUT).next().is_none() {
+    let mut rendered = None;
+    let Some(Answer { mut mask, .. }) = face_answer(sam, picture, rect, phrase, &mut rendered)?
+    else {
         return Ok(None);
-    }
-    let mut mask = union(&found.instances, CUT);
+    };
     if phrase.text == FACIAL_SKIN {
         let mut features = vec![false; MASK * MASK];
         for feature in [EYES, EYEBROWS, MOUTH] {
-            let found = sam.decode(enc, presets.get(feature)?)?;
-            for (on, v) in features.iter_mut().zip(union(&found.instances, CUT).data) {
-                *on |= v > CUT;
+            let feature = presets.get(feature)?;
+            if let Some(a) = face_answer(sam, picture, rect, feature, &mut rendered)? {
+                for (on, v) in features.iter_mut().zip(a.mask.data) {
+                    *on |= v > CUT;
+                }
             }
         }
         for (m, on) in mask
@@ -1231,6 +1283,7 @@ fn face_piece<S: Segment>(
             }
         }
     }
+    let crop = rendered.unwrap_or_else(|| (picture.region)(rect));
     let long = crop.width.max(crop.height);
     let guide = if long > FACE_REFINE {
         let to = |side: usize| (side * FACE_REFINE / long).max(1);
@@ -3233,8 +3286,11 @@ mod tests {
     /// A stand-in for the model that finds by color: its encoding is
     /// the picture itself, and each phrase is the pixels of its colors,
     /// as one instance a connected part, boxed.
+    #[derive(Default)]
     struct Colors {
         encoded: Vec<(usize, usize)>,
+        /// How often a phrase was asked.
+        asked: usize,
     }
 
     const SKIN: [u8; 3] = [220, 180, 150];
@@ -3251,13 +3307,14 @@ mod tests {
             Ok(image.clone())
         }
         fn decode(&mut self, image: &Rgb8, phrase: &Phrase) -> Result<Found> {
+            self.asked += 1;
             let colors: &[[u8; 3]] = match phrase.text.as_str() {
                 "face" | "person" => &[SKIN, IRIS, LIPS, BROWS, VEIL],
                 // As SAM 3 has it on most faces: the features in it.
                 "facial skin" => &[SKIN, IRIS, LIPS, BROWS],
                 "eyebrows" => &[BROWS],
                 "eyes" | "iris of the eye" => &[IRIS],
-                "mouth" | "lips" => &[LIPS],
+                "mouth" | "lips" | "teeth" => &[LIPS],
                 _ => &[],
             };
             let at = |x: usize, y: usize| {
@@ -3329,6 +3386,7 @@ mod tests {
                 "person",
                 "iris of the eye",
                 "lips",
+                "teeth",
                 "facial skin",
                 "eyebrows",
                 "hair",
@@ -3400,9 +3458,7 @@ mod tests {
             encodings: &mut encodings,
             matte: None,
         };
-        let mut sam = Colors {
-            encoded: Vec::new(),
-        };
+        let mut sam = Colors::default();
         let presets = table();
         let pieces = find(
             &mut sam,
@@ -3477,60 +3533,120 @@ mod tests {
         Rgb8::new(size.0, size.1, data)
     }
 
-    /// `phrase` by `route` on `full`, seen by the model at a quarter of
-    /// its size, of person `who` (by their face's place among the
-    /// people) or of everyone: the pieces, their raster at that quarter,
-    /// and the crops encoded.
+    /// What `ask` makes of `full` under `key`, seen by the model at a
+    /// quarter of its size.
+    fn on<T>(
+        full: &Rgb8,
+        key: u64,
+        encodings: &mut Encodings<Rgb8>,
+        ask: impl FnOnce(&mut Picture<Rgb8>) -> T,
+    ) -> T {
+        let (w, h) = (full.width / 4, full.height / 4);
+        // The stand-in goes by exact colors: no blended ones.
+        let mut nearest = resample(full, w, h);
+        for (i, p) in nearest.data.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+            let j = ((i / w * 4 + 2) * full.width + i % w * 4 + 2) * 3;
+            p.copy_from_slice(&full.data[j..j + 3]);
+        }
+        let luma = nearest.luma();
+        ask(&mut Picture {
+            preview: &nearest,
+            luma: &luma,
+            size: (full.width, full.height),
+            key,
+            region: &mut |r: Rect| crop(full, r),
+            encodings,
+            matte: None,
+        })
+    }
+
+    /// `phrase` by `route` on `full`, of person `who` (by their face's
+    /// place among the people) or of everyone: the pieces, their raster
+    /// at the preview's size, and the crops encoded.
     fn found_on(
         full: &Rgb8,
         route: Route,
         phrase: &str,
         who: Option<[f32; 2]>,
     ) -> (Vec<Piece>, Mask, usize) {
-        let (w, h) = (full.width / 4, full.height / 4);
-        let preview = resample(full, w, h);
-        // The stand-in goes by exact colors: no blended ones.
-        let mut nearest = preview.clone();
-        for (i, p) in nearest.data.as_chunks_mut::<3>().0.iter_mut().enumerate() {
-            let j = ((i / w * 4 + 2) * full.width + i % w * 4 + 2) * 3;
-            p.copy_from_slice(&full.data[j..j + 3]);
-        }
-        let luma = nearest.luma();
-        let mut region = |r: Rect| crop(full, r);
-        let mut encodings = Encodings::new(2);
-        let mut picture = Picture {
-            preview: &nearest,
-            luma: &luma,
-            size: (full.width, full.height),
-            key: 1,
-            region: &mut region,
-            encodings: &mut encodings,
-            matte: None,
-        };
-        let mut sam = Colors {
-            encoded: Vec::new(),
-        };
+        let mut sam = Colors::default();
         let presets = table();
-        let who = who.map(|[x, y]| {
-            people(&mut sam, &presets, &mut picture)
-                .unwrap()
-                .into_iter()
-                .find(|p| {
-                    (p.face[0]..p.face[2]).contains(&x) && (p.face[1]..p.face[3]).contains(&y)
-                })
-                .expect("someone there")
+        let pieces = on(full, 1, &mut Encodings::new(2), |picture| {
+            let who = who.map(|[x, y]| {
+                people(&mut sam, &presets, picture)
+                    .unwrap()
+                    .into_iter()
+                    .find(|p| {
+                        (p.face[0]..p.face[2]).contains(&x) && (p.face[1]..p.face[3]).contains(&y)
+                    })
+                    .expect("someone there")
+            });
+            find(&mut sam, &presets, picture, route, phrase, who.as_ref()).expect("find")
         });
-        let pieces = find(
-            &mut sam,
-            &presets,
-            &mut picture,
-            route,
-            phrase,
-            who.as_ref(),
-        )
-        .expect("find");
+        let (w, h) = (full.width / 4, full.height / 4);
         let raster = Mask::new(w, h, draw(&pieces, (full.width, full.height), (w, h)));
         (pieces, raster, sam.encoded.len() - 1)
+    }
+
+    /// The parts of a face asked one after another on ten faces, more
+    /// than the encodings kept: how often the model encodes and is asked
+    /// for each. What a part before it found is asked for again only on
+    /// another picture, and every part is as it is asked alone.
+    #[test]
+    fn the_parts_of_a_face_ask_for_nothing_twice() {
+        let ten = |skin| {
+            let at: Vec<_> = (0..10)
+                .map(|i| ([60 + i % 5 * 310, 150 + i / 5 * 500, 200], skin))
+                .collect();
+            faces_at((1600, 1200), &at)
+        };
+        // The same places on both, and nothing to find on the second.
+        let pictures = [ten(SKIN), ten(VEIL)];
+        let presets = table();
+        // Each step: the picture, the part, and what it costs.
+        let runs: [&[(usize, Route, &str, (usize, usize))]; 4] = [
+            &[
+                // The preview and ten crops; faces, and four a face.
+                (0, Route::Face, FACIAL_SKIN, (11, 41)),
+                (0, Route::Face, EYES, (0, 0)),
+                (0, Route::Face, EYEBROWS, (0, 0)),
+                // The mouths' and the eyes' own crops alone.
+                (0, Route::Mouth, "teeth", (10, 10)),
+                (0, Route::Eye, "iris of the eye", (20, 20)),
+            ],
+            &[
+                (0, Route::Face, EYES, (11, 11)),
+                (0, Route::Face, FACIAL_SKIN, (10, 30)),
+            ],
+            &[
+                (0, Route::Mouth, "teeth", (21, 21)),
+                (0, Route::Face, FACIAL_SKIN, (10, 30)),
+            ],
+            &[
+                (0, Route::Face, FACIAL_SKIN, (11, 41)),
+                (1, Route::Face, EYES, (11, 11)),
+                (1, Route::Face, EYES, (0, 0)),
+                (0, Route::Face, EYES, (11, 11)),
+            ],
+        ];
+        for run in runs {
+            let mut kept = Encodings::new(6);
+            for &(which, route, phrase, cost) in run {
+                let mut ask = |encodings: &mut _| {
+                    let mut sam = Colors::default();
+                    let pieces = on(&pictures[which], which as u64, encodings, |picture| {
+                        find(&mut sam, &presets, picture, route, phrase, None).unwrap()
+                    });
+                    (pieces, (sam.encoded.len(), sam.asked))
+                };
+                let (pieces, spent) = ask(&mut kept);
+                assert_eq!(spent, cost, "{phrase} in {run:?}");
+                assert!(kept.crops() <= 6);
+                let (alone, _) = ask(&mut Encodings::new(6));
+                assert!(pieces == alone, "{phrase} in {run:?}");
+                assert_eq!(pieces.is_empty(), which == 1, "{phrase}");
+            }
+        }
     }
 
     #[test]
@@ -3540,10 +3656,10 @@ mod tests {
         let brow = (130, 78);
         let (eye, mouth, lid) = ((130, 101), (150, 141), (130, 95));
         let skin = [(150, 65), (150, 115), (110, 130), (130, 88)];
-        let (_, fast, crops) = found_on(&full, Route::Whole, FACIAL_SKIN, None);
+        let (_, whole, crops) = found_on(&full, Route::Whole, FACIAL_SKIN, None);
         assert_eq!(crops, 0, "the preview alone");
         for (x, y) in [brow, eye, mouth] {
-            assert!(fast.at(x, y) > 0.8, "Fast keeps ({x}, {y})");
+            assert!(whole.at(x, y) > 0.8, "the whole picture's keeps ({x}, {y})");
         }
         let (pieces, raster, crops) = found_on(&full, Route::Face, FACIAL_SKIN, None);
         assert_eq!((pieces.len(), crops), (1, 1), "one encoding a face");
@@ -3702,9 +3818,7 @@ mod tests {
             encodings: &mut encodings,
             matte: None,
         };
-        let mut sam = Colors {
-            encoded: Vec::new(),
-        };
+        let mut sam = Colors::default();
         let presets = table();
         let people = people(&mut sam, &presets, &mut picture).unwrap();
         assert_eq!(people.len(), 1);

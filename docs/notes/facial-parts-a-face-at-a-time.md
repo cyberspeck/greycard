@@ -27,8 +27,31 @@ the mask in a straight line across the forehead. The mask is refined at
 the crop's own pixels, and at 2048 on the long side where it is larger:
 the raster is 2048 wide, and the filter over a whole picture of 45 MP
 would hold some 2.5 GB. A face the phrase finds nothing in adds nothing.
-A picture of ten faces costs ten more encodings, and six crops are kept
-at most, so a second part on it encodes them again.
+A picture of ten faces costs ten more encodings.
+
+**What was found is kept.** An encoding is about 117 MB, so six crops are
+kept at most, and on ten faces a second part would encode them all
+again. What a later part needs of a crop is far less: the instances over
+the cut united, and the best one's box, about 330 KB. Those are kept by
+crop and phrase, with the faces' boxes, for as long as the picture's
+encodings are and no longer (`Encodings::answers`), and at most 64 of
+them, 21 MB: four phrases for the sixteen faces the decoder can return.
+They are the very values the routes went on from, so a mask is the same
+to the bit with them or without. On ten faces, encodings and questions:
+
+| Asked, in order | Without | With |
+|---|---|---|
+| Facial skin | 11, 41 | 11, 41 |
+| then Eyes | 10, 11 | 0, 0 |
+| then Eyebrows | 10, 11 | 0, 0 |
+| then Teeth | 20, 21 | 10, 10 |
+
+Facial skin after Eyes still encodes the ten again, and asks thirty
+questions rather than forty-one. On a tight headshot, where the face
+route takes the whole picture, Iris, Lips, and Teeth keep the square they
+always had, so they look for the eyes or the mouth once more there. The
+log has a line a mask: the phrase, the faces, the crops read, the
+questions asked, and the seconds.
 
 **The features out of the skin.** For Facial skin the same encoding is
 asked for `eyes`, `eyebrows`, and `mouth`, all in the shipped phrase
