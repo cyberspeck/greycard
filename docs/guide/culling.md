@@ -447,7 +447,8 @@ it fades after two seconds.
 
 In the lightbox:
 
-- The **Tile size** slider, **+** and **−**, or **Ctrl+wheel** while
+- The **Tile size** slider, **+** and **−**, or **Ctrl+wheel**
+  (**⌘+wheel** on a Mac) while
   [Resize with the wheel](settings.md#resize-with-the-wheel) is on,
   set how many frames go across, from two to six: right is fewer and
   larger. It starts at four, and greycard keeps your choice for the

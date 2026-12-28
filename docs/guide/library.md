@@ -85,10 +85,10 @@ In the grid:
   filmstrip, show where you are in the folder; drag either, or click
   its track to page.
 - The **Tile size** slider in the toolbar, beside the size in pixels,
-  sets the cell size anywhere from 96 to 512 px. **Ctrl+wheel**, or
-  **+** and **−**, step it through six sizes, and the slider follows. On
-  a narrow window the slider steps aside, and the largest size is held
-  to two frames across. greycard remembers the size. To type one, or to
+  sets the cell size anywhere from 96 to 512 px. **Ctrl+wheel**
+  (**⌘+wheel** on a Mac), or **+** and **−**, step it through six
+  sizes, and the slider follows. On a narrow window the slider steps
+  aside, and the largest size is held to two frames across. greycard remembers the size. To type one, or to
   stop the wheel resizing, see [Settings](settings.md#cell-size).
 - A color label tints the whole cell, in the grid and in the
   filmstrip. A filmstrip cell with no lines (see
