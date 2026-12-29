@@ -110,7 +110,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 <body>
 <div id="mock">
  <h1>Mockup, not part of Greycard</h1>
- <div class="grp"><span id="l1">The section sits in</span><div class="seg" role="group" aria-labelledby="l1"><button id="v-edit" data-v="tab=0">Edit</button><button id="v-tab" data-v="tab=1">A tab of its own</button></div></div>
+ <div class="grp"><span id="l1">The section sits in</span><div class="seg" role="group" aria-labelledby="l1"><button id="v-tab" data-v="tab=1">A tab of its own</button><button id="v-edit" data-v="tab=0">Edit</button></div></div>
  <div class="grp"><span id="l2">Light and Color change</span><div class="seg" role="group" aria-labelledby="l2"><button id="v-base" data-v="whole=0">the base only</button><button id="v-whole" data-v="whole=1">the combined picture</button></div></div>
  <button class="plain r" id="again">Start over</button>
 </div>
@@ -143,7 +143,7 @@ const lay=(f,mode,o)=>({f,mode,on:1,x:.5,y:.5,size:100,rot:0,...o});
 const start=()=>{const s={fr:F.map(()=>({e:plain(),me:{on:1,it:[]}})),cur:0,sel:0};
  s.fr[0].e.ev=.6;s.fr[0].e.sat=-60;s.fr[2].e.ev=.8;s.fr[4].e.ev=1;
  s.fr[0].me.it=[lay(4,'Lighten',{x:.78,y:.2,size:38}),lay(2,'Darken',{x:.4,y:.45,size:120})];return s};
-let S=start(),hist=[['Original',JSON.stringify(S)]],at=0,ui={tab:0,whole:0,rtab:'edit',pick:0,see:0,from:0,shut:{}};
+let S=start(),hist=[['Original',JSON.stringify(S)]],at=0,ui={tab:1,whole:0,rtab:'me',pick:0,see:0,from:0,shut:{}};
 
 /* ---------- rendering, in linear light ---------- */
 const N=6,glc=document.createElement('canvas'),gl=glc.getContext('webgl2',{preserveDrawingBuffer:true});
