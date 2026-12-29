@@ -7078,6 +7078,74 @@ fn a_develop_shows_its_picture_and_then_makes_its_fills_one_a_round() {
     assert!(fills.pending.is_empty() && fills.made.is_empty());
 }
 
+/// What the open frame's export writes from what `base` keeps is what
+/// an export from nothing kept writes.
+fn exports_as_from_nothing(
+    (input, edit, ai): (&Input, &Edit, &mut Ai),
+    base: &Option<FrameKept>,
+    gpu: &mut Option<greycard_gpu::Context>,
+) {
+    let settings = greycard_render::export::Settings {
+        format: greycard_render::export::Format::Tiff,
+        ..Default::default()
+    };
+    let deliver: Deliver = Arc::new(|_| {});
+    let (open, left_out) = super::export::render_open(
+        edit,
+        0,
+        input,
+        base.as_ref(),
+        &mut WorkerModels::new(ai, None, &deliver, 0),
+        None,
+        gpu,
+        &settings,
+    )
+    .unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    let (fresh, _) = super::export::walk_export(
+        input.clone(),
+        edit,
+        0,
+        &mut WorkerModels::new(ai, None, &deliver, 0),
+        None,
+        gpu,
+        &settings,
+    )
+    .unwrap();
+    same_pixels(&open, &fresh);
+}
+
+/// The open frame exported while its fills are still to make, with a
+/// device, where the window keeps its picture before the sharpen too:
+/// made without the fills, it is not the export's start.
+#[test]
+fn an_export_before_the_fills_on_a_device_makes_them() {
+    let Some(ctx) = greycard_gpu::Context::own().ok() else {
+        skipped("the export before the fills");
+        return;
+    };
+    let (input, mut edit, mut ai) = three_fills();
+    // A stage on the device before the sharpen, so the keep is there.
+    edit.detail.clarity = 0.3;
+    let (mut base, mut gpu) = (None, Some(ctx));
+    let deliver: Deliver = Arc::new(|_| {});
+    develop_round(
+        &input,
+        &edit,
+        0,
+        1,
+        &mut base,
+        &mut ai,
+        (None, None),
+        &mut gpu,
+        &deliver,
+        &mut Round::first(),
+        &crate::walk::NoHold,
+    );
+    assert!(base.as_ref().unwrap().kept.on_device(Keep::PreSharpen));
+    exports_as_from_nothing((&input, &edit, &mut ai), &base, &mut gpu);
+}
+
 /// A crop that changes what a Fill's window sees has the fill made
 /// again, and the fill made under the crop before stands in until the
 /// new one lands: the develop the crop asks for shows the old fill,
