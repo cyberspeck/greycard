@@ -1,0 +1,9 @@
+# Mockups for greycard
+
+Pages to try out and discuss ideas for [greycard](https://github.com/jessolmstead/greycard). Proposals by a contributor, not part of greycard.
+
+- `multiple-exposure/`: a mockup of laying photos over each other, and a guide to the modes ([issue 1149](https://github.com/jessolmstead/greycard/issues/1149))
+
+**License:** GPL-3.0-or-later, like greycard, whose icons the mockup uses. Most of them are from Lucide (ISC, see `multiple-exposure/ICONS-LICENSE`).
+
+**Photos**, all public domain or CC0: Getty Museum (busts of Germanicus, 2021.66, and Livia, 74.AA.36), Cleveland Museum of Art (horse, 1952.108), Stephen Rahn (moon), Eadweard Muybridge (cockatoo, 1887), StockSnap (branches, trees, night road), rawpixel (skyline, blossoms).
