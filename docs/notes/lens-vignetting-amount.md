@@ -13,6 +13,10 @@ It is `Lens::vignetting_amount`, 0 to 1, at `FULL_VIGNETTING` (1) by
 default and left out of a state there, so a state from before it reads,
 writes, and is keyed as it was.
 
+An amount the panel would round to 100% is full: ten steps of a
+hundredth from 90% end at 0.99999988. A file's value past an end is read
+as that end, which is how it develops (`held_vignetting`).
+
 It scales the light the profile says is missing:
 
     falloff_shown = 1 + (falloff - 1) · amount

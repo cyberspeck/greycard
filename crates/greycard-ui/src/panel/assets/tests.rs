@@ -1547,6 +1547,15 @@ fn the_vignettings_amount_shows_where_the_profile_corrects_it() {
     }
     crate::testing::settle(&app);
     assert_eq!(lens_read(&app), Lens::default());
+
+    // Stepped up from 90%, which in floats ends just short of one.
+    app.set_lens_vignetting_amount(0.9);
+    for _ in 0..10 {
+        crate::testing::press(&app, slint::platform::Key::RightArrow);
+    }
+    let shown = app.get_lens_vignetting_amount();
+    assert!(shown < FULL_VIGNETTING && shown > 0.999, "{shown}");
+    assert_eq!(lens_read(&app), Lens::default());
 }
 
 /// A correction the profile has no data of reads Off, or Manual where

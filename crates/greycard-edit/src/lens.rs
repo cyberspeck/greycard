@@ -10,7 +10,7 @@
 
 use greycard_core::develop::defringe::{self, DefringeOptions, HueWindow};
 use greycard_core::develop::lens::{ChromaticAberration, Distortion, LensCorrection, Scale};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Which lens the profile is of.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -107,6 +107,7 @@ pub struct Lens {
     /// maps, is not scaled. Not written at full, so a sidecar from
     /// before it writes back as it was, and keeps its develop key.
     #[serde(skip_serializing_if = "full_vignetting")]
+    #[serde(deserialize_with = "read_vignetting")]
     pub vignetting_amount: f32,
     /// A distortion set by hand, on top of the profile's: `poly3`'s
     /// `k1`, negative for a picture that bows out, zero for none.
@@ -214,6 +215,21 @@ fn full_vignetting(v: &f32) -> bool {
     *v == FULL_VIGNETTING
 }
 
+/// A vignetting amount as it is developed: held to its ends, none of it
+/// when it is not a number, and full from where the panel rounds it to
+/// 100%, since steps of a hundredth up to one end just short of it.
+pub fn held_vignetting(v: f32) -> f32 {
+    if (v * 100.0).round() >= FULL_VIGNETTING * 100.0 {
+        FULL_VIGNETTING
+    } else {
+        v.max(0.0)
+    }
+}
+
+fn read_vignetting<'de, D: Deserializer<'de>>(d: D) -> Result<f32, D::Error> {
+    Ok(held_vignetting(f32::deserialize(d)?))
+}
+
 /// The largest manual distortion either way.
 pub const MAX_MANUAL: f32 = 0.5;
 /// The largest manual chromatic aberration either way: a percent of
@@ -238,7 +254,7 @@ impl Lens {
     /// How much of the profile's vignetting is to be corrected.
     fn profile_vignetting(&self) -> f32 {
         if self.vignetting {
-            self.vignetting_amount.clamp(0.0, FULL_VIGNETTING)
+            held_vignetting(self.vignetting_amount)
         } else {
             0.0
         }
@@ -596,6 +612,24 @@ mod tests {
         let json = serde_json::to_string(&half).unwrap();
         assert!(json.contains("\"vignetting_amount\":0.5"), "{json}");
         assert_eq!(serde_json::from_str::<Lens>(&json).unwrap(), half);
+    }
+
+    /// An amount is read as the one it develops as: held to its ends,
+    /// and full where it would be shown as 100%, so nothing is written.
+    #[test]
+    fn a_vignetting_amount_is_read_as_it_develops() {
+        for (written, read) in [
+            ("0.99999988", FULL_VIGNETTING),
+            ("0.996", FULL_VIGNETTING),
+            ("3", FULL_VIGNETTING),
+            ("0.99", 0.99),
+            ("-1", 0.0),
+        ] {
+            let json = format!("{{\"vignetting_amount\":{written}}}");
+            let lens: Lens = serde_json::from_str(&json).unwrap();
+            assert_eq!(lens.vignetting_amount, read, "{written}");
+        }
+        assert_eq!(held_vignetting(f32::NAN), 0.0);
     }
 
     /// Over a mosaic whose aberration the develop measures, the
