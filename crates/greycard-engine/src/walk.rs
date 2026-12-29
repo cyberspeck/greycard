@@ -3017,6 +3017,12 @@ fn attempt(
                     });
                 }
                 ran?;
+                // Kept by their steps, which are the same whether or not
+                // a fill was made: of the picture before this one.
+                if matches!(stage, Stage::Retouch(..)) {
+                    kept.planes = None;
+                    kept.mask_picture = None;
+                }
                 // A step with a part run on the device is the device's,
                 // so a point it keeps serves only a plan that puts it
                 // there.
