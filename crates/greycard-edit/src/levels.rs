@@ -77,6 +77,10 @@ pub const HARMONY_LEVEL: u32 = 41;
 /// named number, settled at landing.
 pub const CREDIT_LEVEL: u32 = 42;
 
+/// The level of an amount of the lens profile's vignetting correction: a
+/// named number, settled at landing.
+pub const LENS_VIGNETTING_LEVEL: u32 = 45;
+
 /// Every level, in order.
 pub const LEVELS: &[Level] = &[
     // 2026-11-27: a grain's Roughness away from its default. A build at
@@ -352,6 +356,14 @@ pub const LEVELS: &[Level] = &[
                     .any(|a| a.look.grading.harmony.is_some())
         },
     },
+    // 2026-12-29: the lens profile's vignetting corrected in part, with
+    // the vignetting on or off. An earlier build corrects the whole of
+    // it and would drop the amount. At full it holds nothing.
+    Level {
+        level: LENS_VIGNETTING_LEVEL,
+        name: "Lens::vignetting_amount",
+        holds: |e| e.lens.vignetting_amount != crate::lens::FULL_VIGNETTING,
+    },
 ];
 
 /// A level a field outside every state holds: the meta, a line's
@@ -473,7 +485,7 @@ mod tests {
     /// level landed ahead of. This build would take a file at one for
     /// its own, so a release waits for them or gives them up; each
     /// leaves this list as it lands.
-    const PROMISED: &[u32] = &[];
+    const PROMISED: &[u32] = &[43, 44];
 
     /// The levels run strictly up from the schema's next, by one, so
     /// none is ever skipped, but for those promised, or given twice, and
@@ -809,6 +821,21 @@ mod tests {
                 "this build knows the level"
             )
         };
+    }
+
+    /// A lens vignetting amount below full holds its level, with the
+    /// vignetting on or off; at full it holds nothing.
+    #[test]
+    fn a_lens_vignetting_amount_holds_its_level() {
+        let mut edit = Edit::default();
+        edit.lens.vignetting = false;
+        assert_eq!(write_floor([&edit]), VERSION);
+        edit.lens.vignetting_amount = 0.5;
+        assert_eq!(write_floor([&edit]), LENS_VIGNETTING_LEVEL);
+        edit.lens.vignetting = true;
+        assert_eq!(write_floor([&edit]), LENS_VIGNETTING_LEVEL);
+        edit.lens.vignetting_amount = crate::lens::FULL_VIGNETTING;
+        assert_eq!(write_floor([&edit]), VERSION);
     }
 
     /// A harmony over the grading's wheels holds its level, the
