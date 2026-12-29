@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>greycard for people who know Lightroom</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="How greycard differs from Lightroom Classic, how to edit with it, and answers to common questions. Written by a contributor.">
+<style>
+:root{color-scheme:light dark;--bg:#f3f3f2;--card:#fff;--t:#1c1c1c;--t2:#5a5a59;--line:#d6d6d4;--red:#b0261b;--soft:#f9e4e1}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--card:#212121;--t:#ececec;--t2:#a8a8a7;--line:#3a3a3a;--red:#ff7a69;--soft:#3a211d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t);font:17px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:break-word}
+main{max-width:800px;margin:0 auto;padding:40px 20px 80px}
+h1,h2,h3{line-height:1.15;text-wrap:balance;letter-spacing:-.015em;scroll-margin-top:16px}
+h1{font-size:clamp(30px,5.4vw,50px);margin:0 0 20px;max-width:17ch}
+h2{font-size:clamp(24px,3.4vw,33px);margin:76px 0 12px}
+h3{font-size:21px;margin:36px 0 6px}
+p,ul,ol{max-width:66ch;margin:0 0 14px}
+ul,ol{padding-left:24px}
+li{margin-bottom:6px}
+a{color:var(--red)}
+.self{color:var(--t2);font-weight:400;text-decoration:none;opacity:.55}
+.self:hover,.self:focus{opacity:1}
+.note{border:1px solid var(--red);background:var(--soft);border-radius:6px;padding:14px 18px;max-width:none}
+nav{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin:20px 0 0}
+nav ul{list-style:none;padding:0;margin:0;max-width:none}
+nav li{margin:0}
+nav li a{display:inline-block;padding:4px 0}
+summary{cursor:pointer;padding:8px 0 4px}
+details ul{padding-left:18px}
+.scroll{overflow-x:auto;margin:20px 0;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:15.5px;line-height:1.4}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-top:1px solid var(--line)}
+thead th{border-top:0;color:var(--t2);font-weight:500;font-size:14.5px}
+.flow{display:block;width:100%;max-width:440px;margin:22px 0;font:13.5px system-ui,-apple-system,"Segoe UI",sans-serif}
+.flow rect{fill:var(--card);stroke:var(--line)}
+.flow .curve{fill:var(--soft);stroke:var(--red)}
+.flow text{fill:var(--t2);text-anchor:middle}
+.flow .t{fill:var(--t);font-weight:650;font-size:15.5px}
+.flow .arrow{fill:none;stroke:var(--t2);stroke-width:1.5}
+@media(max-width:700px){
+ body{font-size:16.5px}main{padding:26px 16px 60px}h2{margin-top:58px}
+ th,td{padding:9px 10px}table{font-size:15px}
+}
+</style>
+</head>
+<body>
+<main>
+<h1 id="greycard-for-people-who-know-lightroom">greycard for people who know Lightroom</h1>
+<p class="note"><b>Written by a contributor, not an official greycard page.</b> Checked on 29 December 2026 against
+<a href="https://github.com/jessolmstead/greycard/releases/tag/v0.15.0">greycard 0.15.0</a>; “(0.16)” marks what that version doesn't have yet. Lightroom means Lightroom Classic.
+The editing advice hasn't been tried on real photos yet. Mistakes here are ours, not greycard's.</p>
+<nav aria-label="Contents"><ul><li><a href="#1-in-one-minute">1. In one minute</a></li><li><a href="#2-what-happens-to-a-photo">2. What happens to a photo</a></li><li><a href="#3-how-to-edit">3. How to edit</a></li><li><a href="#4-from-lightroom-to-greycard">4. From Lightroom to greycard</a></li><li><a href="#5-what-is-missing-and-what-is-extra">5. What is missing, and what is extra</a></li><li><a href="#6-if-you-know-darktable">6. If you know darktable</a></li><li><a href="#7-questions-people-ask">7. Questions people ask</a></li></ul><details><summary>All 17 questions</summary><ul><li><a href="#why-does-my-photo-look-different-from-lightroom">Why does my photo look different from Lightroom?</a></li><li><a href="#why-does-it-look-different-from-my-cameras-jpeg-and-change-a-second-after-opening">Why does it look different from my camera&#x27;s JPEG, and change a second after opening?</a></li><li><a href="#why-doesnt-highlights-bring-back-the-lamp">Why doesn&#x27;t Highlights bring back the lamp?</a></li><li><a href="#why-does-highlights-in-my-mask-do-nothing">Why does Highlights in my mask do nothing?</a></li><li><a href="#why-did-my-sky-turn-grey-when-i-lowered-the-curve">Why did my sky turn grey when I lowered the curve?</a></li><li><a href="#why-is-there-color-noise">Why is there color noise?</a></li><li><a href="#what-is-agx-and-when-do-i-use-it">What is AgX, and when do I use it?</a></li><li><a href="#do-i-need-film">Do I need Film?</a></li><li><a href="#with-film-on-why-does-my-masked-sky-turn-grey">With Film on, why does my masked sky turn grey?</a></li><li><a href="#do-i-need-adobes-camera-profiles">Do I need Adobe&#x27;s camera profiles?</a></li><li><a href="#what-is-profile-tone-curve">What is Profile tone curve?</a></li><li><a href="#why-are-some-imported-photos-too-dark">Why are some imported photos too dark?</a></li><li><a href="#where-are-point-color-and-calibration">Where are Point Color and Calibration?</a></li><li><a href="#why-do-colors-get-stronger-when-i-add-contrast-with-the-curve">Why do colors get stronger when I add contrast with the curve?</a></li><li><a href="#can-i-go-back-to-lightroom">Can I go back to Lightroom?</a></li><li><a href="#how-do-i-print">How do I print?</a></li><li><a href="#does-greycard-lose-colors-that-lightrooms-prophoto-rgb-keeps">Does greycard lose colors that Lightroom&#x27;s ProPhoto RGB keeps?</a></li></ul></details></nav>
+<h2 id="1-in-one-minute">1. In one minute <a class="self" href="#1-in-one-minute" aria-label="Link to this part">#</a></h2>
+<p><strong>The same:</strong> your raw file is never changed, a raw keeps more than the screen shows, and most names are where you expect them: Exposure, Highlights, Shadows, Texture, Clarity, masks for sky and people.</p>
+<p><strong>The five differences that matter most:</strong></p>
+<ol>
+<li><strong>Lamps and white hot spots belong to Whites.</strong> Highlights is for a bright sky or a bright face.</li>
+<li><strong>Some tools work on the finished picture.</strong> Curves, Color grading, and looks come last. They shape a picture, but can't bring back a white sky.</li>
+<li><strong>The start looks different.</strong> greycard uses its own color, not the Adobe Color profile, and leaves color noise in until you turn on <strong>Noise</strong>.</li>
+<li><strong>The same number is not the same strength.</strong> Set sliders by eye. Section 4 has starting points.</li>
+<li><strong>There is no catalog to look after.</strong> Edits are small files beside your photos.</li>
+</ol>
+<h2 id="2-what-happens-to-a-photo">2. What happens to a photo <a class="self" href="#2-what-happens-to-a-photo" aria-label="Link to this part">#</a></h2>
+<svg class="flow" viewBox="0 0 360 480" role="img" aria-label="Raw file: the light the sensor counted; then Cleaned up: noise, lens, sharpening; then Edited as light: Exposure, Color, Highlights, Shadows, Whites; then Display curve: fits the light to the screen; then Edited as a picture: Curves, Color grading, Look; then Screen or export"><rect x="1" y="1" width="358" height="58" rx="8"/><text class="t" x="180.0" y="25">Raw file</text><text x="180.0" y="45">The light the sensor counted</text><path class="arrow" d="M180.0 62v19m-5 -5l5 5l5 -5"/><rect x="1" y="85" width="358" height="58" rx="8"/><text class="t" x="180.0" y="109">Cleaned up</text><text x="180.0" y="129">Noise, lens, sharpening</text><path class="arrow" d="M180.0 146v19m-5 -5l5 5l5 -5"/><rect x="1" y="169" width="358" height="58" rx="8"/><text class="t" x="180.0" y="193">Edited as light</text><text x="180.0" y="213">Exposure, Color, Highlights, Shadows, Whites</text><path class="arrow" d="M180.0 230v19m-5 -5l5 5l5 -5"/><rect class="curve" x="1" y="253" width="358" height="58" rx="8"/><text class="t" x="180.0" y="277">Display curve</text><text x="180.0" y="297">Fits the light to the screen</text><path class="arrow" d="M180.0 314v19m-5 -5l5 5l5 -5"/><rect x="1" y="337" width="358" height="58" rx="8"/><text class="t" x="180.0" y="361">Edited as a picture</text><text x="180.0" y="381">Curves, Color grading, Look</text><path class="arrow" d="M180.0 398v19m-5 -5l5 5l5 -5"/><rect x="1" y="421" width="358" height="58" rx="8"/><text class="t" x="180.0" y="455">Screen or export</text></svg>
+<p>A camera records a wider range of light than a screen can show. When you make a face bright enough, the sky behind it often lands far above white. So every raw editor must squeeze the light into the screen at some point. In greycard, the <strong>display curve</strong> does that. The question is which edits happen before it.</p>
+<p><strong>Before is called &quot;scene-referred&quot;.</strong> You edit the light of the scene. It's like drawing the curtain in the room: the bright window gets darker, and you see the trees outside.</p>
+<p><strong>After is called &quot;display-referred&quot;.</strong> You edit the finished picture. It's like painting over a photo of that window: where the paper is white, there are no trees to uncover, so it only turns grey.</p>
+<p>greycard does most of its work before the curve:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Before: edits the light</th>
+<th>After: edits the picture</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>White balance, Camera profile, Noise, Lens, Retouch</td>
+<td>Curves</td>
+</tr>
+<tr>
+<td>Detail, Sharpen, Bloom, Halation, Diffusion, Lens blur</td>
+<td>Color grading</td>
+</tr>
+<tr>
+<td>Exposure, Contrast, Highlights, Midtones, Shadows, Whites, Blacks</td>
+<td>Look</td>
+</tr>
+<tr>
+<td>Color, Color mixer, Black and white, Tint</td>
+<td>Vignette, style Overlay</td>
+</tr>
+<tr>
+<td>Vignette, style Natural</td>
+<td>Output sharpen, Grain</td>
+</tr>
+</tbody>
+</table></div>
+<p>This order is fixed. Moving a section in the panel doesn't change it. The table is for raws without <strong>Film</strong>.</p>
+<p><strong>What it means for your photos</strong></p>
+<ul>
+<li><strong>Bright skies:</strong> a sky that turned white when you raised Exposure is still there. Pull it down with Highlights, Whites, or Exposure in a mask, never with a curve. A sky that is already white at Exposure 0 has mostly gone past what the sensor could record, and no editor can bring that back. Where only one or two of the three color channels overflowed, greycard rebuilds them from the rest.</li>
+<li><strong>Exposure:</strong> +1 doubles the light everywhere, like one stop on the camera. Bright parts roll off softly instead of being cut.</li>
+<li><strong>Color:</strong> very strong colors keep their differences until the end. How they then fade to white depends on the display curve (see &quot;What is AgX, and when do I use it?&quot; in the <a href="#7-questions-people-ask">questions</a>).</li>
+<li><strong>JPEG and TIFF:</strong> the camera has already finished these. There is no light above white left to bring back.</li>
+</ul>
+<p><strong>Is Lightroom different here? Less than many texts claim.</strong></p>
+<ul>
+<li><strong>Adobe documents</strong> that Highlights <a href="https://helpx.adobe.com/lightroom-classic/desktop/process-and-develop-photos/image-tone-color.html">recovers &quot;blown out&quot; details and Whites sets the clipping point</a>, that the tone controls <a href="https://helpx.adobe.com/lightroom-classic/desktop/help/tone-control-adjustment.html">adapt to each image</a>, and that Develop shows colors in the very wide <a href="https://helpx.adobe.com/lightroom-classic/desktop/workspace/color-management.html">ProPhoto RGB</a> space.</li>
+<li><strong>Reported second-hand:</strong> in 2013 the photographer Jim Kasson wrote that Eric Chan of Adobe told him raws go through a <a href="https://blog.kasson.com/the-last-word/lightroom-and-photoshop-exposure-controls-part-6/">scene-referred process, ordinary TIFFs through another</a>.</li>
+<li><strong>Not known to us:</strong> the exact order of Lightroom's steps today. We found no public description.</li>
+</ul>
+<p>So &quot;greycard is scene-referred and Lightroom isn't&quot; would be unfair. What you can say: greycard's order is open for anyone to read, and it differs in the points on this page.</p>
+<h2 id="3-how-to-edit">3. How to edit <a class="self" href="#3-how-to-edit" aria-label="Link to this part">#</a></h2>
+<h3 id="choose-the-starting-color-first">Choose the starting color first <a class="self" href="#choose-the-starting-color-first" aria-label="Link to this part">#</a></h3>
+<p>Everything after it depends on it. Choose one:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>You want</th>
+<th>Do this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>greycard's own color</td>
+<td>nothing, it's the default</td>
+</tr>
+<tr>
+<td>the look of your camera's JPEGs</td>
+<td><a href="https://greycard.org/guide/camera-match.html"><strong>Fit this camera's look...</strong></a> in LOOK; it learns from about 20 or more of your raws</td>
+</tr>
+<tr>
+<td>Adobe's color</td>
+<td>copy Adobe's <code>.dcp</code> files as the <a href="https://greycard.org/guide/develop.html#camera-profile">guide</a> says; <strong>Profile tone curve</strong> adds Adobe's contrast</td>
+</tr>
+<tr>
+<td>film</td>
+<td><strong>Film</strong>, on the Film tab</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="an-order-of-work-and-why">An order of work, and why <a class="self" href="#an-order-of-work-and-why" aria-label="Link to this part">#</a></h3>
+<ol>
+<li><strong>White balance.</strong> Every color decision after it builds on it.</li>
+<li><strong>Exposure, for your subject.</strong> Ignore the sky for now: what the sensor recorded isn't lost. <strong>Auto</strong> in LIGHT is a fair first guess.</li>
+<li><strong>Highlights</strong> for bright areas with detail, <strong>Whites</strong> down for lamps and patches that stay white. Both adjust to how bright this photo is.</li>
+<li><strong>Shadows</strong>, then <strong>Blacks</strong> slightly down for a firm black. Both work at a fixed brightness. That's why Exposure comes first: if you raise it later, Shadows finds less to lift.</li>
+<li><strong>Contrast</strong> or <strong>Midtones</strong>, only if it still looks flat.</li>
+<li><strong>Vibrance</strong>, then the <strong>Color mixer</strong> for a single color. After Contrast, because more contrast also makes colors stronger.</li>
+<li><strong>Masks</strong>, when the whole picture is right.</li>
+<li><strong>Curves</strong> and <strong>Color grading</strong> for the mood.</li>
+<li><strong>Noise</strong>, <strong>Sharpen</strong>, and <strong>Grain</strong>, judged at 100%.</li>
+</ol>
+<p>Press <strong>J</strong> to see what is clipped. In 0.16 you can also hold <strong>Alt</strong> (Option on a Mac) while dragging a tone slider, as in Lightroom.</p>
+<h3 id="which-control-for-which-problem">Which control for which problem <a class="self" href="#which-control-for-which-problem" aria-label="Link to this part">#</a></h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Use</th>
+<th>Not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All too dark</td>
+<td><strong>Exposure</strong></td>
+<td>Shadows</td>
+</tr>
+<tr>
+<td>Subject fine, sky too bright</td>
+<td><strong>Highlights</strong></td>
+<td>Exposure</td>
+</tr>
+<tr>
+<td>Lamp or sun is a white patch</td>
+<td><strong>Whites</strong> down</td>
+<td>Highlights alone</td>
+</tr>
+<tr>
+<td>A masked sky won't get darker</td>
+<td><strong>Exposure</strong> in the mask</td>
+<td>Highlights in the mask</td>
+</tr>
+<tr>
+<td>Faded, matte black</td>
+<td><strong>Point</strong> curve, left end up</td>
+<td>Blacks up: it opens shadows, but black stays black</td>
+</tr>
+<tr>
+<td>One color too strong</td>
+<td><strong>Color mixer</strong></td>
+<td>Saturation</td>
+</tr>
+<tr>
+<td>Color cast from the light</td>
+<td><strong>White balance</strong></td>
+<td>Tint, Color grading</td>
+</tr>
+<tr>
+<td>Skin too rough</td>
+<td><strong>Texture</strong> down, in a Facial skin mask</td>
+<td>Clarity</td>
+</tr>
+<tr>
+<td>Flat picture</td>
+<td><strong>Clarity</strong>, then <strong>Structure</strong></td>
+<td>Texture</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="three-examples">Three examples <a class="self" href="#three-examples" aria-label="Link to this part">#</a></h3>
+<p><em>Worked out from how the controls behave. Not yet tried on real photos, so take the numbers as first guesses.</em></p>
+<p><strong>Portrait by a window.</strong> Set the white balance with <strong>Neutral</strong> on something grey. Raise Exposure until the face is right, even if the window goes white. Highlights −1 calms the bright cheek; Whites −0.5 brings back the window frame. Add a mask with <strong>People &gt; Facial skin</strong>, Texture −20. Finish with a little Vibrance, which holds back on skin.</p>
+<p><strong>Landscape with a bright sky.</strong> Set Exposure for the land. Pull Highlights to about −1.5. If parts stay white, pull Whites down. Still too bright? Add a <strong>Sky</strong> mask and lower <em>Exposure</em> there: Highlights may have no travel left. Then a little Dehaze. Don't darken the sky with a curve.</p>
+<p><strong>Dark room with lamps.</strong> Leave Exposure lower than you'd think, so the room still feels dark. Whites −1 or more gives the lamps their shape. Lift Shadows a little. Turn on <strong>Noise &gt; Learned</strong>. If colored lights look harsh, try <strong>AgX</strong>. Two kinds of light? Set the white balance for one and give a mask its own for the other.</p>
+<h2 id="4-from-lightroom-to-greycard">4. From Lightroom to greycard <a class="self" href="#4-from-lightroom-to-greycard" aria-label="Link to this part">#</a></h2>
+<h3 id="controls">Controls <a class="self" href="#controls" aria-label="Link to this part">#</a></h3>
+<p>The numbers are what greycard uses when it imports a Lightroom edit: a place to start, not a match.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Lightroom</th>
+<th>greycard</th>
+<th>Good to know</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Exposure +1</td>
+<td><strong>Exposure</strong> +1</td>
+<td>the starting brightness can differ</td>
+</tr>
+<tr>
+<td>Contrast +50</td>
+<td><strong>Contrast</strong> 1.25</td>
+<td>1 is neutral</td>
+</tr>
+<tr>
+<td>Highlights −100</td>
+<td><strong>Highlights</strong> −2</td>
+<td>darkens by less than one stop</td>
+</tr>
+<tr>
+<td>Shadows +100</td>
+<td><strong>Shadows</strong> +0.6</td>
+<td>goes on to +2</td>
+</tr>
+<tr>
+<td>Whites +100</td>
+<td><strong>Whites</strong> +0.75</td>
+<td>goes on to +2</td>
+</tr>
+<tr>
+<td>Blacks −100</td>
+<td><strong>Blacks</strong> −30%</td>
+<td></td>
+</tr>
+<tr>
+<td>Temp</td>
+<td><strong>Temperature</strong></td>
+<td>ends at 12000 K</td>
+</tr>
+<tr>
+<td>Tint +15</td>
+<td><strong>Tint</strong> +0.005</td>
+<td>divide by 3000</td>
+</tr>
+<tr>
+<td>Texture, Clarity, Dehaze, Vibrance, Saturation</td>
+<td>same number</td>
+<td></td>
+</tr>
+<tr>
+<td>Color Mixer: Hue, Saturation, Luminance 100</td>
+<td>30°, 100%, 1 EV</td>
+<td>check greens by eye</td>
+</tr>
+<tr>
+<td>Color Grading, Saturation 100</td>
+<td><strong>Strength</strong> 67%</td>
+<td>no brightness for each wheel</td>
+</tr>
+<tr>
+<td>Tone Curve</td>
+<td><strong>Curves</strong></td>
+<td>same points, but after the display curve</td>
+</tr>
+<tr>
+<td>Sharpening</td>
+<td><strong>Sharpen</strong></td>
+<td>another method; only on or off is imported</td>
+</tr>
+<tr>
+<td>Noise Reduction</td>
+<td><strong>Noise</strong>: Profiled or Learned</td>
+<td>Learned is the one to compare with Denoise</td>
+</tr>
+<tr>
+<td>Profile</td>
+<td><strong>Camera profile</strong>, <strong>Look</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>Lens profile corrections</td>
+<td><strong>Lens</strong></td>
+<td>on from the start for raws</td>
+</tr>
+<tr>
+<td>Post-crop vignette</td>
+<td><strong>Vignette</strong></td>
+<td><strong>Overlay</strong> is closest to what you know</td>
+</tr>
+</tbody>
+</table></div>
+<p>No counterpart in Lightroom's Basic panel: <strong>Midtones</strong>, which moves only the middle of the picture.</p>
+<h3 id="files-presets-masks-copies">Files, presets, masks, copies <a class="self" href="#files-presets-masks-copies" aria-label="Link to this part">#</a></h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>In Lightroom</th>
+<th>In greycard</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Catalog</td>
+<td>None. Each photo has a small <code>.gcd</code> file beside it with edit, history, and rating. Move them together.</td>
+</tr>
+<tr>
+<td>Virtual copy</td>
+<td><strong>New version</strong> (right-click). Versions share one rating and flag.</td>
+</tr>
+<tr>
+<td>Presets</td>
+<td><code>.xmp</code> and older <code>.lrtemplate</code> presets <a href="https://greycard.org/guide/presets-and-history.html#importing-presets-including-lightrooms">can be imported</a>.</td>
+</tr>
+<tr>
+<td>Import preset for every photo</td>
+<td>A default preset in Settings (0.16)</td>
+</tr>
+<tr>
+<td>Masks</td>
+<td><a href="https://greycard.org/guide/masks.html">The same idea</a>: shapes added, subtracted, or intersected. The mask's white balance can be a real color temperature.</td>
+</tr>
+<tr>
+<td>Sync, copy and paste</td>
+<td>Much the same. In Sync, Masks and Crop start unchecked.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="bringing-your-catalog-over">Bringing your catalog over <a class="self" href="#bringing-your-catalog-over" aria-label="Link to this part">#</a></h3>
+<p><strong>Import... &gt; A Lightroom catalog...</strong> reads the catalog and changes neither it nor your raws. <strong>Check</strong> shows first what would happen. The <a href="https://greycard.org/guide/import.html#a-lightroom-classic-catalog">guide</a> names versions 15.2 to 16.0.</p>
+<ul>
+<li><strong>Comes over:</strong> ratings, flags, labels, keywords, titles, captions, collections, stacks, virtual copies, crops, perspective, and most sliders.</li>
+<li><strong>Named in the report, to do by hand:</strong> masks, healed spots, color noise reduction, defringe, calibration, profiles that aren't Adobe's own.</li>
+<li><strong>Lost without a message:</strong> brightness and Blending of the color wheels, Refine Saturation, and Point Color. Check photos where you used them. (We saw this with a test file; for Point Color we only read it in the code.)</li>
+<li><strong>White balance presets</strong> such as Daylight or Fluorescent arrive without their tint, and Auto becomes <strong>As shot</strong>.</li>
+</ul>
+<h2 id="5-what-is-missing-and-what-is-extra">5. What is missing, and what is extra <a class="self" href="#5-what-is-missing-and-what-is-extra" aria-label="Link to this part">#</a></h2>
+<p><strong>Not in greycard yet:</strong> Point Color (<a href="https://github.com/jessolmstead/greycard/blob/master/docs/roadmap.md">planned</a>; a <strong>Color</strong> mask does part of it), Calibration (planned), editing for HDR screens, tethered shooting, printing, a map, and Lightroom's <a href="https://helpx.adobe.com/lightroom-classic/help/whats-new/release-notes.html">automatic blemish removal</a>. There is no cloud and no phone app.</p>
+<p><strong>What greycard adds:</strong></p>
+<ul>
+<li>a look learned from your own camera's JPEGs</li>
+<li>film stocks printed on real papers, and scanned negatives turned positive</li>
+<li>merging a focus series, beside HDR and panorama</li>
+<li>scopes that read only the area under a mask</li>
+<li>it runs on Linux too, needs no account, and its AI works on your computer</li>
+<li>it's free, and anyone can read how it works</li>
+</ul>
+<p>Both programs change quickly. This was compared with Lightroom Classic's release notes up to 16.1, not with the program itself.</p>
+<h2 id="6-if-you-know-darktable">6. If you know darktable <a class="self" href="#6-if-you-know-darktable" aria-label="Link to this part">#</a></h2>
+<ul>
+<li>The principle is the same: linear light, wide color, display curve late.</li>
+<li>The default curve isn't filmic, sigmoid, or AgX. <strong>AgX</strong> is a switch with no sliders.</li>
+<li>No white and black relative exposure to set. <strong>Whites</strong>, <strong>Blacks</strong>, and <strong>Auto</strong> are the nearest.</li>
+<li>One <strong>White balance</strong>, not two modules.</li>
+<li>Curves come after the display curve on purpose. The warnings about the old tone curve don't carry over.</li>
+<li>The order is fixed, and there is one of each section. For a second one, use a mask.</li>
+<li>Don't copy darktable's numbers.</li>
+</ul>
+<h2 id="7-questions-people-ask">7. Questions people ask <a class="self" href="#7-questions-people-ask" aria-label="Link to this part">#</a></h2>
+<h3 id="why-does-my-photo-look-different-from-lightroom">Why does my photo look different from Lightroom? <a class="self" href="#why-does-my-photo-look-different-from-lightroom" aria-label="Link to this part">#</a></h3>
+<p>Another starting color, another curve, and for some cameras another starting brightness. Most cameras start from one common value in greycard; Adobe has one for each model. Move Exposure first, then compare. (<a href="https://github.com/jessolmstead/greycard/issues/853">issue 853</a>)</p>
+<h3 id="why-does-it-look-different-from-my-cameras-jpeg-and-change-a-second-after-opening">Why does it look different from my camera's JPEG, and change a second after opening? <a class="self" href="#why-does-it-look-different-from-my-cameras-jpeg-and-change-a-second-after-opening" aria-label="Link to this part">#</a></h3>
+<p>You first see the camera's JPEG, then greycard's own version. If you prefer the camera's, use <strong>Fit this camera's look...</strong>. (<a href="https://github.com/jessolmstead/greycard/issues/941">issue 941</a>)</p>
+<h3 id="why-doesnt-highlights-bring-back-the-lamp">Why doesn't Highlights bring back the lamp? <a class="self" href="#why-doesnt-highlights-bring-back-the-lamp" aria-label="Link to this part">#</a></h3>
+<p>Highlights is strongest just below the brightest parts and eases off at the top, so a lamp doesn't turn grey when you only wanted a calmer sky. At its end it takes about half a stop off the very brightest areas. Pull <strong>Whites</strong> down as well. In one tester's night photo, Lightroom brought back more of the lamps with Highlights alone. (<a href="https://github.com/jessolmstead/greycard/issues/132">issue 132</a>)</p>
+<h3 id="why-does-highlights-in-my-mask-do-nothing">Why does Highlights in my mask do nothing? <a class="self" href="#why-does-highlights-in-my-mask-do-nothing" aria-label="Link to this part">#</a></h3>
+<p>The mask's value is added to the main slider, and the sum stops at −2. If the main slider is already there, nothing is left. Use Exposure in the mask. Midtones and Shadows stop at ±2 in the same way.</p>
+<h3 id="why-did-my-sky-turn-grey-when-i-lowered-the-curve">Why did my sky turn grey when I lowered the curve? <a class="self" href="#why-did-my-sky-turn-grey-when-i-lowered-the-curve" aria-label="Link to this part">#</a></h3>
+<p>The curve comes last. It darkens a white that has no detail left. Use Highlights or Whites. (<a href="https://github.com/jessolmstead/greycard/issues/1181">issue 1181</a>)</p>
+<h3 id="why-is-there-color-noise">Why is there color noise? <a class="self" href="#why-is-there-color-noise" aria-label="Link to this part">#</a></h3>
+<p>Noise reduction is off at first. Lightroom starts raws with <a href="https://community.adobe.com/questions-675/color-slider-in-manual-denoise-module-in-lightroom-classic-v15-1-is-always-set-to-0-instead-of-25-1617588">color noise reduction at 25</a>, say experienced users on Adobe's forum. Choose <strong>Profiled</strong> (quick) or <strong>Learned</strong> (better). Under Learned, <strong>Chroma</strong> is the color noise. (<a href="https://github.com/jessolmstead/greycard/issues/70">issue 70</a>)</p>
+<h3 id="what-is-agx-and-when-do-i-use-it">What is AgX, and when do I use it? <a class="self" href="#what-is-agx-and-when-do-i-use-it" aria-label="Link to this part">#</a></h3>
+<p>The other display curve. With the default, very bright strong colors can shift, blue toward magenta, red toward yellow. AgX lets them fade to white more gradually. Try it for neon, stage light, and deep blue skies. Choose it before you fit a look: a look is made for one curve. (<a href="https://github.com/jessolmstead/greycard/discussions/319">discussion 319</a>)</p>
+<h3 id="do-i-need-film">Do I need Film? <a class="self" href="#do-i-need-film" aria-label="Link to this part">#</a></h3>
+<p>No. It's a style, not a better way to develop. It takes the place of the display curve, and the look has no effect while Film is on.</p>
+<h3 id="with-film-on-why-does-my-masked-sky-turn-grey">With Film on, why does my masked sky turn grey? <a class="self" href="#with-film-on-why-does-my-masked-sky-turn-grey" aria-label="Link to this part">#</a></h3>
+<p>A film print is a finished picture, and for now masks and all LIGHT sliders except Exposure work on that print. The maintainer has agreed to change this. Until then, use the main Exposure. (<a href="https://github.com/jessolmstead/greycard/issues/1004">issue 1004</a>)</p>
+<h3 id="do-i-need-adobes-camera-profiles">Do I need Adobe's camera profiles? <a class="self" href="#do-i-need-adobes-camera-profiles" aria-label="Link to this part">#</a></h3>
+<p>No. <strong>Embedded</strong> uses the color data for your camera and is what most people use. Add a profile only if you want Adobe's color. (<a href="https://github.com/jessolmstead/greycard/issues/272">issue 272</a>)</p>
+<h3 id="what-is-profile-tone-curve">What is Profile tone curve? <a class="self" href="#what-is-profile-tone-curve" aria-label="Link to this part">#</a></h3>
+<p>A profile can carry color and contrast. greycard takes only the color. The switch adds the contrast, in place of greycard's display curve. (<a href="https://github.com/jessolmstead/greycard/discussions/165">discussion 165</a>)</p>
+<h3 id="why-are-some-imported-photos-too-dark">Why are some imported photos too dark? <a class="self" href="#why-are-some-imported-photos-too-dark" aria-label="Link to this part">#</a></h3>
+<p>A DNG opens at the brightness written in the file since 0.15.0, but edits made or imported before keep their old brightness. Importing the catalog again can fix frames you haven't touched since. (<a href="https://github.com/jessolmstead/greycard/issues/1183">issue 1183</a>, still open)</p>
+<h3 id="where-are-point-color-and-calibration">Where are Point Color and Calibration? <a class="self" href="#where-are-point-color-and-calibration" aria-label="Link to this part">#</a></h3>
+<p>Both are planned, without a date. Try the <strong>Color mixer</strong>, or a <strong>Color</strong> mask with its own Color sliders. (<a href="https://github.com/jessolmstead/greycard/issues/131">issue 131</a>)</p>
+<h3 id="why-do-colors-get-stronger-when-i-add-contrast-with-the-curve">Why do colors get stronger when I add contrast with the curve? <a class="self" href="#why-do-colors-get-stronger-when-i-add-contrast-with-the-curve" aria-label="Link to this part">#</a></h3>
+<p>The RGB curve treats red, green, and blue separately. There is no Refine Saturation yet. Take a little <strong>Saturation</strong> out. (<a href="https://github.com/jessolmstead/greycard/discussions/1062">discussion 1062</a>)</p>
+<h3 id="can-i-go-back-to-lightroom">Can I go back to Lightroom? <a class="self" href="#can-i-go-back-to-lightroom" aria-label="Link to this part">#</a></h3>
+<p>Your raws are untouched. Ratings, labels, and keywords can go back through XMP files if you turn on <strong>Write XMP sidecars</strong>. The edits can't: export a 16-bit TIFF of what you want to keep. (<a href="https://greycard.org/guide/library.html#xmp-for-other-programs">guide</a>)</p>
+<h3 id="how-do-i-print">How do I print? <a class="self" href="#how-do-i-print" aria-label="Link to this part">#</a></h3>
+<p>Check the colors with <strong>Soft proof</strong> (key <strong>S</strong>) and your printer's profile, export a 16-bit TIFF, and print from another program. (<a href="https://github.com/jessolmstead/greycard/discussions/158">discussion 158</a>)</p>
+<h3 id="does-greycard-lose-colors-that-lightrooms-prophoto-rgb-keeps">Does greycard lose colors that Lightroom's ProPhoto RGB keeps? <a class="self" href="#does-greycard-lose-colors-that-lightrooms-prophoto-rgb-keeps" aria-label="Link to this part">#</a></h3>
+<p>Not while you edit. It calculates in Rec.2020, a wide color space, but colors outside it are kept, not cut off. They're fitted in at the end, for the screen or the export. (<a href="https://github.com/jessolmstead/greycard/discussions/193">discussion 193</a>)</p>
+</main>
+</body>
+</html>

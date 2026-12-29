@@ -1,8 +1,9 @@
-# Mockups for greycard
+# Pages about greycard
 
-Pages to try out and discuss ideas for [greycard](https://github.com/jessolmstead/greycard). Proposals by a contributor, not part of greycard.
+Pages about [greycard](https://github.com/jessolmstead/greycard) by a contributor, not official.
 
-- `multiple-exposure/`: a mockup of laying photos over each other, and a guide to the modes ([issue 1149](https://github.com/jessolmstead/greycard/issues/1149))
+- `lightroom.html`: greycard for people who know Lightroom
+- `multiple-exposure/`: a proposal, not built yet: a mockup of laying photos over each other, and a guide to the modes ([issue 1149](https://github.com/jessolmstead/greycard/issues/1149))
 
 **License:** GPL-3.0-or-later, like greycard, whose icons the mockup uses. Most of them are from Lucide (ISC, see `multiple-exposure/ICONS-LICENSE`).
 
