@@ -1,4 +1,4 @@
-# The gamut op's edge by a secant on the CPU
+# §1105. The gamut op's edge by a secant on the CPU (2026-12-28)
 
 The gamut op (§735) finds the edge of the output along a color's ray by
 20 halvings. On the CPU a secant now finds the same edge in fewer

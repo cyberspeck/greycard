@@ -32,6 +32,7 @@ fn populated() -> Edit {
     e.grain.roughness = 0.8;
     e.film.set_halation(1.5);
     e.film.set_grain(0.5);
+    e.film.format = crate::FilmFormat::FourFive;
     let mut look = Look::default();
     look.light.exposure = -1.0;
     e.adjustments.push(Adjustment {
@@ -160,6 +161,10 @@ fn a_field_left_out_at_its_default_is_a_setting_of_its_own() {
         (|e| e.grain.roughness = 0.8, "grain/roughness"),
         (|e| e.film.set_halation(1.5), "film/halation_amount"),
         (|e| e.film.set_grain(0.5), "film/grain_amount"),
+        (
+            |e| e.film.format = crate::FilmFormat::SixSeven,
+            "film/format",
+        ),
         (|e| e.lift = Some(1.0), "lift"),
         (|e| e.lens.vignetting_amount = 0.5, "lens/vignetting_amount"),
     ];

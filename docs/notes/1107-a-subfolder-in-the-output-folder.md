@@ -1,4 +1,4 @@
-# A Subfolder in the Output folder (2026-12-28)
+# §1107. A Subfolder in the Output folder (2026-12-28)
 
 The export menu's Subfolder was always made beside each original, and
 an Output folder was the other way to export: choosing one emptied the

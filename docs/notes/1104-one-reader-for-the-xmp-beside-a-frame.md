@@ -1,4 +1,4 @@
-# One reader for the XMP beside a frame
+# §1104. One reader for the XMP beside a frame (2026-12-28)
 
 Several places want a word from the XMP beside a frame. The index pass
 hashes its bytes and takes its meta. The editor's open and the cull

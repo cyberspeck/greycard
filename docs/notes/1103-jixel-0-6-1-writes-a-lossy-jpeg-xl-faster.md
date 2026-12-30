@@ -1,4 +1,4 @@
-# jixel 0.6.1 writes a lossy JPEG XL faster
+# §1103. jixel 0.6.1 writes a lossy JPEG XL faster (2026-12-28)
 
 §1053 pins jixel to the patch, and a new version comes in only with the
 round trips passing. 0.6.1 passes them with no change to our code.

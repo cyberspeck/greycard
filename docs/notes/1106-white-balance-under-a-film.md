@@ -1,4 +1,4 @@
-# White balance read under a film (2026-12-28)
+# §1106. White balance read under a film (2026-12-28)
 
 **What was wrong.** With Film on, the picture the window draws is the
 film's print. Auto white balance and the Neutral dropper took its pixels

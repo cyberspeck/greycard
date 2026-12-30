@@ -947,6 +947,41 @@ fn undo_takes_back_a_quick_brush_s_stroke_and_leaves_its_size() {
     assert_eq!(quick_mask(&state), (1, 0.2));
 }
 
+/// A size set just before the mask is deleted, no save between, is what
+/// the mask comes back with.
+#[test]
+fn a_deleted_quick_brush_comes_back_as_it_was_last_set() {
+    let (app, state, _worker) = quick_brush_in_hand();
+    app.set_brush_size(0.1);
+    app.invoke_delete_adjustment();
+    save(&app, &state);
+    assert!(state.borrow().sidecars[0].current().adjustments.is_empty());
+    app.invoke_undo();
+    assert_eq!(quick_mask(&state), (1, 0.1));
+    assert_eq!(rows(&app).len(), 3, "the size made no step");
+
+    // With two sliders moved first: the one's step is owed still, and is
+    // recorded by the delete's save.
+    app.invoke_target_changed(1);
+    assert_eq!(app.get_brush_size(), 0.1);
+    app.set_exposure(0.5);
+    app.invoke_view_changed();
+    app.set_contrast(0.3);
+    app.invoke_view_changed();
+    app.set_brush_size(0.2);
+    app.invoke_delete_adjustment();
+    save(&app, &state);
+    app.invoke_undo();
+    assert_eq!(quick_mask(&state), (1, 0.2));
+    assert_eq!(
+        state.borrow().sidecars[0].current().adjustments[0]
+            .look
+            .light
+            .exposure,
+        0.5
+    );
+}
+
 /// A row clicked forward goes where Redo does, the size set since not a
 /// change that cuts what was undone.
 #[test]

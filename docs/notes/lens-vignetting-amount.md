@@ -46,7 +46,7 @@ the maps, so the slider shows for one.
 - The preset part `lens.vignetting` carries the switch and the amount.
 - The Original (`\`) has its own amount, as it has its own switch.
 - The history calls a change of it Lens, as every other of the section.
-- Sidecar level 45 (`LENS_VIGNETTING_LEVEL`, a named number settled at
+- Sidecar level 48 (`LENS_VIGNETTING_LEVEL`, a named number settled at
   landing): an earlier build would correct the whole and drop the field.
 - A drag develops as the section's other sliders do. The lens comes
   before the picture the learned masks are made on, so a new amount has

@@ -3259,6 +3259,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             put_tool_down(&mut st, &app);
             let edit = read_edit(&app, &st.develop.edit, st.develop.target);
             st.develop.edit = edit;
+            crate::panel::edit::keep_brush_settings(&mut st);
             if i < st.develop.edit.adjustments.len() {
                 let id = st.develop.edit.adjustments.remove(i).id;
                 masks_removed(&mut st, &[id]);

@@ -73,13 +73,26 @@ pub const QUICK_BRUSH_LEVEL: u32 = 40;
 /// number, settled at landing.
 pub const HARMONY_LEVEL: u32 = 41;
 
+/// The level of a film format other than 35 mm: a named number, settled
+/// at landing.
+pub const FILM_FORMAT_LEVEL: u32 = 45;
+
+/// The level of an anamorphic desqueeze: a named number, settled at
+/// landing.
+pub const DESQUEEZE_LEVEL: u32 = 47;
+
 /// The file level of a frame's creator and rights ([`FILE_LEVELS`]): a
 /// named number, settled at landing.
 pub const CREDIT_LEVEL: u32 = 42;
 
+/// The file level of the creator's phone and address and of the data
+/// mining, in the same credit ([`FILE_LEVELS`]): a named number, settled
+/// at landing.
+pub const CONTACT_LEVEL: u32 = 46;
+
 /// The level of an amount of the lens profile's vignetting correction: a
 /// named number, settled at landing.
-pub const LENS_VIGNETTING_LEVEL: u32 = 45;
+pub const LENS_VIGNETTING_LEVEL: u32 = 48;
 
 /// Every level, in order.
 pub const LEVELS: &[Level] = &[
@@ -356,6 +369,23 @@ pub const LEVELS: &[Level] = &[
                     .any(|a| a.look.grading.harmony.is_some())
         },
     },
+    // 2026-12-28: a film format other than 35 mm, the film on or off. An
+    // earlier build prints the frame as 35 mm and would drop it. 35 mm
+    // is what it reads, and holds nothing. 43 and 44 are promised
+    // (`PROMISED`, in the tests).
+    Level {
+        level: FILM_FORMAT_LEVEL,
+        name: "film.format",
+        holds: |e| e.film.format != crate::FilmFormat::Mm35,
+    },
+    // 2026-12-29: an anamorphic lens's squeeze undone. An earlier build
+    // shows the frame squeezed, its crop at another shape, and would
+    // drop the field.
+    Level {
+        level: DESQUEEZE_LEVEL,
+        name: "geometry.desqueeze",
+        holds: |e| e.geometry.desqueeze != 1.0,
+    },
     // 2026-12-29: the lens profile's vignetting corrected in part, with
     // the vignetting on or off. An earlier build corrects the whole of
     // it and would drop the amount. At full it holds nothing.
@@ -422,6 +452,14 @@ pub const FILE_LEVELS: &[FileLevel] = &[
         level: CREDIT_LEVEL,
         name: "meta credit",
         holds: |s| !s.meta.credit.is_empty() || !s.meta_at.credit.is_unset(),
+    },
+    // 2026-12-29: the creator's phone and address, and whether the frame
+    // may be used for data mining, in the same credit. A build at 45
+    // reads the credit without them and would drop them on its next save.
+    FileLevel {
+        level: CONTACT_LEVEL,
+        name: "meta credit contact",
+        holds: |s| s.meta.credit.holds_contact_level(),
     },
 ];
 
@@ -647,6 +685,26 @@ mod tests {
         assert!((level.holds)(&edit));
     }
 
+    /// A film format other than 35 mm holds its level, the film on or
+    /// off; 35 mm holds nothing of it, and a film beside it only 21.
+    #[test]
+    fn a_film_format_holds_its_level() {
+        for enabled in [true, false] {
+            for &format in crate::FilmFormat::ALL {
+                let mut edit = Edit::default();
+                edit.film.enabled = enabled;
+                edit.film.negative = "kodak_portra_400".into();
+                edit.film.format = format;
+                let want = if format == crate::FilmFormat::Mm35 {
+                    21
+                } else {
+                    FILM_FORMAT_LEVEL
+                };
+                assert_eq!(write_floor([&edit]), want, "{format:?}");
+            }
+        }
+    }
+
     /// A film's halation or grain at an amount of its own holds its
     /// level, the film on or off; at none and at the film's own it holds
     /// nothing, as the switches before them.
@@ -823,6 +881,21 @@ mod tests {
         };
     }
 
+    /// A desqueeze holds its level; none holds nothing, and is not
+    /// written.
+    #[test]
+    fn a_desqueeze_holds_its_level() {
+        let mut edit = Edit::default();
+        assert_eq!(write_floor([&edit]), VERSION);
+        assert!(!serde_json::to_string(&edit).unwrap().contains("desqueeze"));
+        edit.geometry.desqueeze = 1.33;
+        assert_eq!(write_floor([&edit]), DESQUEEZE_LEVEL);
+        let json = serde_json::to_string(&edit).unwrap();
+        assert!(json.contains("\"desqueeze\":1.33"), "{json}");
+        let back: Edit = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.geometry, edit.geometry);
+    }
+
     /// A lens vignetting amount below full holds its level, with the
     /// vignetting on or off; at full it holds nothing.
     #[test]
@@ -899,6 +972,29 @@ mod tests {
         s.meta_at.credit.at = 5;
         assert_eq!(file_floor(&s), CREDIT_LEVEL);
         const { assert!(KNOWN >= CREDIT_LEVEL, "this build knows the level") };
+    }
+
+    /// Each of the creator's phone, their address, and the data mining
+    /// holds a level of its own; the rest of the credit does not hold it.
+    #[test]
+    fn a_contact_or_data_mining_holds_its_file_level() {
+        let sets: [fn(&mut crate::meta::Credit) -> &mut String; 7] = [
+            |c| &mut c.phone,
+            |c| &mut c.address,
+            |c| &mut c.contact_city,
+            |c| &mut c.contact_region,
+            |c| &mut c.contact_postcode,
+            |c| &mut c.contact_country,
+            |c| &mut c.data_mining,
+        ];
+        for (i, field) in sets.into_iter().enumerate() {
+            let mut s = Sidecar::default();
+            s.meta.credit.email = "a@example.com".into();
+            assert_eq!(file_floor(&s), CREDIT_LEVEL, "{i}");
+            *field(&mut s.meta.credit) = "A".into();
+            assert_eq!(file_floor(&s), CONTACT_LEVEL, "{i}");
+        }
+        const { assert!(KNOWN >= CONTACT_LEVEL, "this build knows the level") };
     }
 
     /// An edit whose crop may pass the picture's edge holds level 18,
