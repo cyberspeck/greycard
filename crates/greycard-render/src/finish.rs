@@ -193,7 +193,12 @@ pub struct PrintedOn {
 /// the print is no measure of the picture the Exposure acts on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BeforeFilm {
-    /// Of a grid of its pixels, before any exposure.
+    /// A grid of its pixels, before any exposure, row after row, in the
+    /// working space at the white it was developed at.
+    grid: Vec<[f32; 3]>,
+    /// How many points a row of the grid has.
+    across: usize,
+    /// Of the grid.
     histogram: greycard_edit::auto::Histogram,
     /// What it was: a raw's scene, or a picture already rendered.
     source: Source,
@@ -214,14 +219,27 @@ impl BeforeFilm {
             .collect();
         BeforeFilm {
             histogram: greycard_edit::auto::Histogram::of_pixels(&pixels),
+            grid: pixels,
+            across: on(image.width).count(),
             source,
             stock,
         }
     }
 
+    /// The grid and how many points a row of it has, as the viewport
+    /// gives a picture with no film: what Auto white balance reads.
+    pub fn grid(&self) -> (&[[f32; 3]], usize) {
+        (&self.grid, self.across)
+    }
+
     /// What the scene was printed on.
     pub fn stock(&self) -> &PrintedOn {
         &self.stock
+    }
+
+    /// The same scene printed on `stock`.
+    pub fn printed_on(self, stock: PrintedOn) -> Self {
+        BeforeFilm { stock, ..self }
     }
 
     /// The light Auto sets under `edit` over `print`, the film's of this
@@ -795,8 +813,8 @@ impl Local {
 ///
 /// What that pixel has been through: the develop up to the Detail
 /// section — the white balance, the camera profile, the denoise, the
-/// lens corrections, the retouch — and the geometry, and in an export
-/// made smaller the resize, but not the output sharpen after it
+/// lens corrections, the retouch — and the geometry, and in a
+/// resized export the resize, but not the output sharpen after it
 /// (`export::render` hands the finish the picture from before it).
 /// With the Detail section on, not that section (texture, clarity,
 /// structure, dehaze) nor the capture sharpen after it: the picture
@@ -1078,7 +1096,8 @@ impl Guide {
         self.over_cells(GuideCells::of_reduced(print, factor, full))
     }
 
-    fn over_cells(&self, cells: GuideCells) -> Self {
+    /// [`Guide::over`] by the print's `cells`, measured already.
+    pub fn over_cells(&self, cells: GuideCells) -> Self {
         if (cells.width, cells.height) != (self.width, self.height) {
             debug_assert!(self.data.is_empty(), "a print of another size");
             return self.clone();
@@ -1189,8 +1208,7 @@ impl GuideCells {
     /// lays on a picture of that size, each cell's mean to the bit
     /// [`guide_plane`]'s for the same pixels.
     pub fn of(w: usize, h: usize, pixel: &(impl Fn(usize, usize) -> [f32; 3] + Sync)) -> Self {
-        let scale = w.max(h).div_ceil(GUIDE_EDGE).max(1);
-        let (gw, gh) = (w.div_ceil(scale), h.div_ceil(scale));
+        let (scale, (gw, gh)) = Self::grid(w, h);
         let mut data = vec![0.0f32; gw * gh];
         let mut spread = vec![0.0f32; gw * gh];
         let cells = Self {
@@ -1226,9 +1244,7 @@ impl GuideCells {
         let factor = factor.max(1);
         let mut cells = Self::of(0, 0, &|_, _| [0.0; 3]);
         cells.picture = full;
-        cells.scale = full.0.max(full.1).div_ceil(GUIDE_EDGE).max(1);
-        cells.width = full.0.div_ceil(cells.scale);
-        cells.height = full.1.div_ceil(cells.scale);
+        (cells.scale, (cells.width, cells.height)) = Self::grid(full.0, full.1);
         // The reduced pixels under a span of the picture's, and how many
         // of the span's each covers.
         let under = |span: std::ops::Range<usize>, most: usize| {
@@ -1256,6 +1272,32 @@ impl GuideCells {
             .collect();
         (cells.data, cells.spread) = measured.into_iter().unzip();
         cells
+    }
+
+    /// What a cell's log luminance is read by ([`guide_luminance`]), for
+    /// a twin elsewhere: the weights, the mid grey, and the floor.
+    pub const READ_BY: ([f32; 3], f32, f32) = (LUMA, MID_GREY, GUIDE_FLOOR);
+
+    /// The grid over a `w` by `h` picture: source pixels to a cell each
+    /// way, and the cells across and down.
+    pub fn grid(w: usize, h: usize) -> (usize, (usize, usize)) {
+        let scale = w.max(h).div_ceil(GUIDE_EDGE).max(1);
+        (scale, (w.div_ceil(scale), h.div_ceil(scale)))
+    }
+
+    /// The cells of a `picture` this large, measured elsewhere: each
+    /// one's mean and variance, row by row over [`GuideCells::grid`].
+    pub fn measured(picture: (usize, usize), data: Vec<f32>, spread: Vec<f32>) -> Self {
+        let (scale, (width, height)) = Self::grid(picture.0, picture.1);
+        assert_eq!((data.len(), spread.len()), (width * height, width * height));
+        Self {
+            picture,
+            scale,
+            width,
+            height,
+            data,
+            spread,
+        }
     }
 
     /// The pixels of cell (`gx`, `gy`): columns, then rows.
@@ -3123,7 +3165,7 @@ pub fn finish_with<T: Copy + Default + Send>(
 }
 
 /// [`finish_with`] of an image `reach` of its pixels to a pixel of the
-/// full-size develop, as an export made smaller is: the mean a color
+/// full-size develop, as a resized export is: the mean a color
 /// window and the mixer read a hue from spans the same part of the
 /// scene as in the viewport ([`local_ab_at`]). The output sharpen is
 /// not scaled by it: its radius is in this image's own pixels.
@@ -3511,6 +3553,28 @@ pub fn not_previewed(
 mod tests {
     use super::*;
     use greycard_edit::{Curves, Tone};
+
+    /// The scene before a film is kept on the viewport's own grid: every
+    /// pixel of a small picture, and of a wide one a point in the middle
+    /// of each step, row after row.
+    #[test]
+    fn the_scene_before_a_film_is_kept_on_the_viewports_grid() {
+        let picture = |w: usize, h: usize| {
+            let mut image = WorkingImage::new(w, h);
+            for (i, px) in image.data.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                *px = [(i % w) as f32, (i / w) as f32, 1.0];
+            }
+            image
+        };
+        let small = BeforeFilm::of(&picture(5, 3), Source::SCENE, PrintedOn::default());
+        let (grid, across) = small.grid();
+        assert_eq!((grid.len(), across), (15, 5));
+        assert_eq!(grid[7], [2.0, 1.0, 1.0]);
+        let wide = BeforeFilm::of(&picture(2050, 10), Source::SCENE, PrintedOn::default());
+        let (grid, across) = wide.grid();
+        assert_eq!((grid.len(), across), (2 * 512, 512));
+        assert_eq!((grid[0], grid[513]), ([2.0, 2.0, 1.0], [6.0, 6.0, 1.0]));
+    }
 
     /// The output sharpen held in bands of rows is the whole frame's,
     /// to the bit, across every seam: bands of seven rows over a frame
