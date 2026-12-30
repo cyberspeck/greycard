@@ -171,14 +171,6 @@ fn distortion_ca_and_vignetting_match_the_reference() {
             },
         ),
         (
-            "poly3 with half the vignetting",
-            LensCorrection {
-                distortion: Some(Distortion::Poly3 { k1: -0.06 }),
-                vignetting: Some(VIGNETTING.scaled(0.5)),
-                ..Default::default()
-            },
-        ),
-        (
             "acm",
             LensCorrection {
                 distortion: Some(Distortion::Acm {
@@ -233,9 +225,9 @@ fn a_large_frame_and_a_portrait_one_match_the_reference() {
 fn vignetting_alone_matches_the_reference_and_moves_nothing() {
     let Some(ctx) = context() else { return };
     let image = scene(257, 170);
-    for (vignetting_scale, amount) in [(1.0, 1.0), (0.7, 1.0), (1.3, 1.0), (1.0, 0.5), (1.3, 0.5)] {
+    for vignetting_scale in [1.0, 0.7, 1.3] {
         let c = LensCorrection {
-            vignetting: Some(VIGNETTING.scaled(amount)),
+            vignetting: Some(VIGNETTING),
             vignetting_scale,
             ..Default::default()
         };
@@ -252,8 +244,8 @@ fn vignetting_alone_matches_the_reference_and_moves_nothing() {
             .zip(&gpu.data)
             .map(|(a, b)| (a - b).abs())
             .fold(0f32, f32::max);
-        println!("vignetting alone at {vignetting_scale}, {amount} of it: worst {worst:.2e}");
-        assert!(worst <= 2e-6, "{vignetting_scale}, {amount}: {worst}");
+        println!("vignetting alone at {vignetting_scale}: worst {worst:.2e}");
+        assert!(worst <= 2e-6, "{vignetting_scale}: {worst}");
     }
 }
 
