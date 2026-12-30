@@ -22,6 +22,17 @@ computed by an import or a sync is named for what the panel says. The
 other side of it: Daylight's values set by hand read Daylight, and an
 Auto that lands on them would too.
 
+**A Canon's own presets are named too.** Where the file carries them, a
+pick sets the camera's light (§1132), which is not in the fixed table.
+The name is looked for among the camera's lights first, then in the
+table, so an edit picked before §1132 keeps its name. The camera's
+lights are its gains read through the edit's profile, as the pick reads
+them, and are worked out again at each draw
+(`panel::color::show_camera_whites`). After a change of profile the two
+numbers stand, as §1132 has it, but are no longer that preset's light,
+so the menu reads Custom until it is picked again. A pick refused
+because the decode is still on its way leaves the history as it was.
+
 **Custom is reached, not chosen.** Any other white reads Custom. A row
 for it would have nothing to do, so there is none, and at a custom
 white no row is checked.
@@ -61,6 +72,12 @@ is a case in `white_name` before the presets' and a row in the menu.
 
 ## Limits
 
+- Until a Canon raw is decoded, or its profile read, the camera's lights
+  are not known, and a white set from them reads Custom for that moment.
+- A camera's preset copied to another body, or to a file without the
+  table, reads Custom there: it is copied as its two numbers.
+- Two presets that read the same on the sliders are named as the first of
+  them: nothing says which was picked.
 - `Toggle`'s `end-room`, made for the As shot row, has no user left in
   the window. It stays with its tests, to go in a change of its own.
 - The history still says "White balance 5500 K" for a preset, since it

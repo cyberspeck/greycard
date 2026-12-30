@@ -4446,6 +4446,190 @@ fn a_preset_waits_for_a_decode_that_may_carry_the_cameras() {
     assert_eq!(sliders(&app), (false, 2850.0, 0.0));
 }
 
+/// The gains a camera could keep for the light at `temperature` and
+/// `tint`, through the daylight frame's own profile.
+fn gains_at(temperature: f64, tint: f64) -> [f64; 3] {
+    use greycard_core::color::{WhitePoint, profile_from_frame, resolve_white_balance};
+    let frame = daylight_frame();
+    let profile = profile_from_frame(&frame).unwrap();
+    let light = greycard_core::TempTint {
+        cct: temperature,
+        duv: tint,
+    };
+    let white = resolve_white_balance(&frame, &profile, WhitePoint::TempTint(light)).unwrap();
+    let c = white.coefficients;
+    [c.x() / c.y(), 1.0, c.z() / c.y()]
+}
+
+/// [`a_raw_up`] of a Canon whose file keeps presets of its own: all but
+/// Flash, and a Fluorescent that will not resolve.
+fn a_canon_up(app: &App, state: &Rc<Shared>) {
+    a_raw_up(app, state);
+    let mut st = state.borrow_mut();
+    let (frame, _) = st.develop.frame.as_mut().unwrap();
+    Arc::get_mut(frame).unwrap().shot.camera_whites = greycard_core::raw::CameraWhites {
+        daylight: Some(gains_at(5200.0, 0.001)),
+        // At the fixed Daylight's values.
+        cloudy: Some(gains_at(5500.0, 0.003)),
+        shade: Some(gains_at(6900.0, 0.002)),
+        tungsten: Some(gains_at(3180.0, -0.002)),
+        fluorescent: Some([f64::NAN, 1.0, 1.0]),
+        flash: None,
+    };
+    drop(st);
+    settle();
+}
+
+/// [`named`] at the window's next draw.
+fn named_drawn(app: &App, state: &Rc<Shared>) -> String {
+    crate::panel::color::show_camera_whites(&mut state.borrow_mut(), app);
+    named(app)
+}
+
+/// A pick is named for the preset it was, its light the camera's own or
+/// the fixed one, and again after an undo and a redo.
+#[test]
+fn a_pick_of_the_cameras_own_preset_is_named() {
+    let app = window(1);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    a_canon_up(&app, &state);
+    let mut own = 0;
+    for (key, temperature, tint) in crate::panel::color::WHITE_PRESETS {
+        app.invoke_wb_preset(key.into());
+        settle();
+        own += usize::from(sliders(&app) != (false, temperature, tint));
+        assert_eq!(named_drawn(&app, &state), key);
+        move_white(&app, app.get_temperature() + 50.0, app.get_tint());
+        assert_eq!(named_drawn(&app, &state), "Custom", "{key} moved");
+        app.invoke_undo();
+        assert_eq!(named_drawn(&app, &state), key, "{key} moved, undone");
+    }
+    assert_eq!(own, 4, "the camera's own where it has one");
+}
+
+/// An edit at a fixed light, from before a pick took the camera's, is
+/// still named for it. Where a light of the camera's has the same
+/// values, the camera's is the one named.
+#[test]
+fn a_fixed_light_is_named_on_a_camera_with_its_own() {
+    let app = window(1);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    a_canon_up(&app, &state);
+    for (key, temperature, tint) in crate::panel::color::WHITE_PRESETS {
+        move_white(&app, temperature, tint);
+        let expected = if key == "Daylight" { "Cloudy" } else { key };
+        assert_eq!(named_drawn(&app, &state), expected, "{key}");
+    }
+}
+
+/// Another profile reads the camera's gains as another light, so a white
+/// picked under the one before is Custom under it, and named again once
+/// the one before is back. The profile picked under is the pick's.
+#[test]
+fn a_change_of_profile_names_the_white_anew() {
+    let here = crate::testing::LooksHere::new("white-name");
+    let profiles = here.0.join("profiles");
+    std::fs::create_dir_all(&profiles).unwrap();
+    let dcp = greycard_core::testing::dcp::synthetic();
+    std::fs::write(profiles.join("Own.dcp"), dcp).unwrap();
+    crate::testing::PROFILE_STORE.with(|s| *s.borrow_mut() = Some(profiles));
+    let app = window(1);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    a_canon_up(&app, &state);
+    let embedded = app.get_camera_profile();
+    let choose = |name: slint::SharedString| {
+        app.set_camera_profile(name);
+        app.invoke_camera_profile_picked();
+        // Being read, then in hand.
+        let while_read = named_drawn(&app, &state);
+        while state.borrow().develop.by_name.out() {
+            crate::panel::assets::land_next(&state, &app);
+        }
+        settle();
+        (while_read, named_drawn(&app, &state))
+    };
+    app.invoke_wb_preset("Tungsten".into());
+    settle();
+    let picked = sliders(&app);
+    assert_eq!(named_drawn(&app, &state), "Tungsten");
+
+    let (while_read, read) = choose("Own".into());
+    assert_eq!((while_read.as_str(), read.as_str()), ("Custom", "Custom"));
+    assert_eq!(sliders(&app), picked, "the white stands");
+    app.invoke_wb_preset("Tungsten".into());
+    settle();
+    assert_ne!(sliders(&app), picked);
+    assert_eq!(named_drawn(&app, &state), "Tungsten", "through the DCP");
+
+    assert_eq!(choose(embedded).1, "Custom", "the DCP's light");
+    move_white(&app, picked.1, picked.2);
+    assert_eq!(named_drawn(&app, &state), "Tungsten");
+    crate::testing::PROFILE_STORE.with(|s| *s.borrow_mut() = None);
+}
+
+/// Another photo is not named by the last one's camera, whether chosen
+/// in the develop view or in Cull, before its decode or after.
+#[test]
+fn another_photo_is_not_named_by_the_last_ones_camera() {
+    for cull in [false, true] {
+        let app = window(2);
+        let (state, worker) = crate::testing::state_for(&app, crate::testing::folder(2));
+        a_canon_up(&app, &state);
+        app.invoke_wb_preset("Tungsten".into());
+        settle();
+        let (_, temperature, tint) = sliders(&app);
+        assert_eq!(named_drawn(&app, &state), "Tungsten");
+        if cull {
+            let mut st = state.borrow_mut();
+            crate::panel::cull::enter_cull(&mut st, &app, 1);
+            crate::panel::cull::cull_select(&mut st, &app, 1);
+            crate::panel::cull::leave_cull(&mut st, &app, &worker, None);
+        } else {
+            app.invoke_select(1);
+        }
+        move_white(&app, temperature, tint);
+        assert_eq!(state.borrow().current, Some(1));
+        assert_eq!(named_drawn(&app, &state), "Custom", "cull: {cull}");
+        {
+            let mut st = state.borrow_mut();
+            let frame = daylight_frame();
+            let profile = greycard_core::color::profile_from_frame(&frame).unwrap();
+            st.develop.frame = Some((Arc::new(frame), Box::new(profile)));
+            st.develop.as_shot_white = Some((5000.0, 0.0));
+        }
+        assert_eq!(named_drawn(&app, &state), "Custom", "decoded, cull: {cull}");
+    }
+}
+
+/// A preset refused while the decode is on its way says so, moves
+/// nothing, and leaves the slider's move it came in the middle of one
+/// step.
+#[test]
+fn a_refused_preset_makes_no_step() {
+    let app = window(1);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+    a_canon_up(&app, &state);
+    state.borrow_mut().develop.as_shot_white = None;
+    let steps = || state.borrow().sidecars[0].history.len();
+    let at = steps();
+    let drag = |temperature: f32| {
+        app.set_as_shot(false);
+        app.set_temperature(temperature);
+        app.set_tint(0.01);
+        app.invoke_develop_changed();
+    };
+    drag(4600.0);
+    app.set_status("".into());
+    app.invoke_wb_preset("Tungsten".into());
+    assert_eq!(sliders(&app), (false, 4600.0, 0.01), "nothing moved");
+    let said = crate::panel::viewport::NeutralMiss::Waiting.said(false);
+    assert_eq!(app.get_status(), said.as_str());
+    assert_eq!(named_drawn(&app, &state), "Custom");
+    drag(4000.0);
+    settle();
+    assert_eq!(steps(), at + 1, "one move, one step");
+}
+
 /// The white balance's menu holds As shot and the presets on a raw,
 /// the one in force checked, and a pick from the keys sets the white
 /// as a call does. A picture's holds As shot alone.
@@ -4829,7 +5013,7 @@ fn a_pictures_as_shot_is_undone_to_its_offset() {
     assert_eq!(sliders(&app), (false, 20.0, 0.005));
     assert_eq!(named(&app), "Custom");
     assert_eq!(
-        crate::panel::color::white_name((false, 5500.0, 0.003), true),
+        crate::panel::color::white_name((false, 5500.0, 0.003), true, Default::default()),
         "Custom"
     );
 }

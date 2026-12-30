@@ -1249,11 +1249,10 @@ fn camera_preset(st: &mut State, key: &str) -> Result<Option<(f32, f32)>, Neutra
         return Err(NeutralMiss::Waiting);
     }
     let profile = white_profile(st).ok_or(NeutralMiss::NoProfile)?;
-    match greycard_core::color::temp_tint_of_gains(&profile, gains) {
-        Ok(light) => {
-            let (cct, duv) = (light.cct as f32, light.duv as f32);
+    match camera_light(&profile, gains) {
+        Ok((cct, duv)) => {
             tracing::debug!("white balance: the camera's own {key}, {cct:.0} K, Duv {duv:+.4}");
-            Ok(Some((cct.clamp(2000.0, 12000.0), duv.clamp(-0.05, 0.05))))
+            Ok(Some((cct, duv)))
         }
         Err(e) => {
             tracing::warn!("white balance: the camera's own {key}: {e}; the fixed light instead");
@@ -1262,26 +1261,75 @@ fn camera_preset(st: &mut State, key: &str) -> Result<Option<(f32, f32)>, Neutra
     }
 }
 
+/// A camera's gains for a preset as the sliders hold them.
+fn camera_light(profile: &CameraProfile, gains: [f64; 3]) -> greycard_core::Result<(f32, f32)> {
+    let light = greycard_core::color::temp_tint_of_gains(profile, gains)?;
+    Ok((
+        (light.cct as f32).clamp(2000.0, 12000.0),
+        (light.duv as f32).clamp(-0.05, 0.05),
+    ))
+}
+
+/// The light a pick of each of [`WHITE_PRESETS`] would take from the open
+/// frame's file ([`camera_preset`]), zeros for one it does not carry.
+/// `None` where it carries none, and while its decode or the edit's
+/// profile is on the way.
+fn camera_lights(st: &mut State) -> Option<Vec<(f32, f32)>> {
+    st.develop.as_shot_white?;
+    let whites = st.develop.frame.as_ref()?.0.shot.camera_whites;
+    if whites == Default::default() {
+        return None;
+    }
+    // Not `white_profile`: the draw keeps the Original's there while that
+    // shows, and the two would put each other out at every frame.
+    let choice = st.develop.edit.camera.profile.clone();
+    let read = edit_profile(st, &choice)?;
+    let profile = through(st, read)?;
+    let light = |gains| camera_light(&profile, gains).ok();
+    let lights = whites.each().map(|g| g.and_then(light).unwrap_or_default());
+    Some(lights.to_vec())
+}
+
+/// The camera's own presets put on the panel for [`white_name`]. Worked
+/// out at each draw, so no way the frame or its profile changes leaves
+/// an old name standing.
+pub(crate) fn show_camera_whites(st: &mut State, app: &App) {
+    let lights = camera_lights(st).unwrap_or_default();
+    if !app.get_camera_whites().iter().eq(lights.iter().copied()) {
+        app.set_camera_whites(ModelRc::new(VecModel::from(lights)));
+    }
+}
+
 /// The key of the global white in force, which the menu's button
 /// shows in words: "As shot", the preset whose values the sliders
-/// read, or "Custom". Worked out from the panel, never stored, so an
+/// read, or "Custom". The camera's own presets (`camera`, as
+/// [`show_camera_whites`] puts them) come first, then
+/// [`WHITE_PRESETS`]. Worked out from the panel, never stored, so an
 /// edit from before the menu is named too. Compared as the sliders
 /// print them, in whole kelvin and thousandths. A picture's sliders
 /// are an offset, which no preset names.
-pub(crate) fn white_name((as_shot, temperature, tint): WhiteKey, picture: bool) -> &'static str {
-    let read = |temperature: f32, tint: f32| (temperature.round(), (tint * 1000.0).round());
+pub(crate) fn white_name(
+    (as_shot, temperature, tint): WhiteKey,
+    picture: bool,
+    camera: ModelRc<(f32, f32)>,
+) -> &'static str {
+    let read = |(temperature, tint): (f32, f32)| (temperature.round(), (tint * 1000.0).round());
     if as_shot {
         return "As shot";
     }
-    WHITE_PRESETS
-        .iter()
-        .find(|&&(_, t, d)| !picture && read(t, d) == read(temperature, tint))
-        .map_or("Custom", |&(key, ..)| key)
+    if picture {
+        return "Custom";
+    }
+    let own = WHITE_PRESETS.iter().map(|p| p.0).zip(camera.iter());
+    let fixed = WHITE_PRESETS.iter().map(|&(key, t, d)| (key, (t, d)));
+    own.chain(fixed)
+        .find(|&(_, light)| read(light) == read((temperature, tint)))
+        .map_or("Custom", |(key, _)| key)
 }
 
 pub(crate) fn install(app: &App, state: &Rc<Shared>, _worker: &Rc<Worker>) {
-    app.on_white_name(|as_shot, temperature, tint, picture| {
-        white_name((as_shot, temperature, tint), picture).into()
+    app.on_white_name(|as_shot, temperature, tint, picture, camera| {
+        white_name((as_shot, temperature, tint), picture, camera).into()
     });
     // As shot chosen in the menu: the sliders show the camera's white
     // again, a raw's kelvin and Duv or a picture's offset of none, and

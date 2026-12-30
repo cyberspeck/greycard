@@ -2645,9 +2645,13 @@ export component App inherits Window {
     callback wb-auto();
     // A white balance preset by its key (`panel::color::WHITE_PRESETS`).
     callback wb-preset(string);
-    // The global white in force by its key, from As shot, the
-    // sliders, and whether the file is a picture (`panel::color::white_name`).
-    pure callback white-name(bool, float, float, bool) -> string;
+    // The global white in force by its key, from As shot, the sliders,
+    // whether the file is a picture, and the camera's own presets
+    // (`panel::color::white_name`).
+    pure callback white-name(bool, float, float, bool, [{temperature: float, tint: float}]) -> string;
+    // The open raw's camera's own presets, in the menu's order, zeros for
+    // one its file lacks; empty without any (`panel::color::show_camera_whites`).
+    in property <[{temperature: float, tint: float}]> camera-whites;
     // Raised for a snapshot: the white balance's menu, open.
     in-out property <bool> whites-shown: false;
     callback light-auto();
@@ -7707,7 +7711,7 @@ export component App inherits Window {
                                     // As Fit's menu: the keys before it opens,
                                     // and back to them after a pick.
                                     menu-opening => { keys.focus(); }
-                                    white: root.white-name(root.as-shot, root.temperature, root.tint, root.picture-open);
+                                    white: root.white-name(root.as-shot, root.temperature, root.tint, root.picture-open, root.camera-whites);
                                     as-shot-picked => { root.as-shot-picked(); root.menu-done(); }
                                     wb-preset(p) => { root.wb-preset(p); root.menu-done(); }
                                     whites-shown <=> root.whites-shown;

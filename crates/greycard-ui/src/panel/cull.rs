@@ -713,6 +713,8 @@ pub(crate) fn leave_cull(st: &mut State, app: &App, worker: &Worker, with: Optio
     } else {
         crate::panel::parts::another_picture(st);
         crate::panel::parts_all::another_picture(st, app);
+        // Nor is the last one's white, until its decode reads its own.
+        st.develop.as_shot_white = None;
     }
     crate::panel::browser::panel_frame(st, Some(c));
     show_edit(st, &edit, app, None);

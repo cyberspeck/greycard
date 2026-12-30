@@ -1466,6 +1466,7 @@ pub(crate) fn main() -> Result<std::process::ExitCode> {
                     if app.get_original_on() != st.develop.original.on {
                         app.set_original_on(st.develop.original.on);
                     }
+                    crate::panel::color::show_camera_whites(st, &app);
                     let (white_key, white) = picture::white_shown(st, &app);
                     let (vw, vh) = (
                         app.get_view_width().max(1) as u32,

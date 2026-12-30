@@ -240,9 +240,13 @@ the same light on every camera:
 | Fluorescent | 3800 K | +0.007 |
 | Flash | 5500 K | 0 |
 
-The menu knows a preset by these two values, so it also names one you
-reach with the sliders, or one in an older edit. A JPEG, PNG, TIFF, or
-JPEG XL has no presets, and a mask's white balance no menu.
+The menu knows a preset by its two values, so it also names one you
+reach with the sliders, or one in an older edit. On a Canon raw it knows
+both the camera's values and these. The camera's depend on the
+**Camera profile**: change that, and a preset picked before reads
+**Custom**, since its two values stand but are no longer that light.
+Pick it again for the new profile. A JPEG, PNG, TIFF, or JPEG XL has no
+presets, and a mask's white balance no menu.
 
 Press Escape to put the **Neutral** dropper down.
 
