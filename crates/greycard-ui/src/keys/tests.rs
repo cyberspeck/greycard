@@ -1280,6 +1280,9 @@ fn a_ratings_chord_does_what_its_digit_does() {
         app.window()
             .dispatch_event(WindowEvent::KeyReleased { text: ctrl.clone() });
     };
+    // Where Move on moves on.
+    app.set_grid_open(true);
+    slint::platform::update_timers_and_animations();
     app.set_cull_move_on(true);
     app.invoke_cull_move_on_changed();
     press_held(3);
