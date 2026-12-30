@@ -440,7 +440,7 @@ struct Cli {
     /// open over a sample of jobs), export-menu (the top bar's
     /// Export menu, open), zoom (the Fit
     /// button's menu of zooms, open), wb-presets (the white
-    /// balance's presets, open off Auto), strip-filter (the strip
+    /// balance's menu, open), strip-filter (the strip
     /// bar's filter popover, open), or strip-marks (the strip bar's
     /// marks of the selection, up as under the pointer)
     #[arg(long, value_name = "NAME", value_parser = capture::Shown::sheet, conflicts_with = "tool")]
@@ -1076,7 +1076,6 @@ impl State {
                 picture_asked: None,
                 corners: Default::default(),
                 as_shot_white: None,
-                before_as_shot: None,
                 white_cache: None,
                 shown_white: None,
                 debounce: slint::Timer::default(),

@@ -1087,8 +1087,8 @@ fn the_one(
 }
 
 /// What a screen reader hears of the white balance's controls, on
-/// a color frame and on a monochrome one: As shot a switch named by
-/// its label, on or off; Neutral a button named by its own text,
+/// a color frame and on a monochrome one: the menu a button named
+/// White balance, the white in force its value; Neutral a button named by its own text,
 /// which is heard once; Undo, a picture alone, a button named Undo
 /// (by its own label, as every such button in the window is; one
 /// without would take its pointer words); a mask's section switch
@@ -1100,7 +1100,7 @@ fn a_screen_reader_hears_the_white_balance() {
     let m = mono("mono-heard", true);
     let app = &m.app;
     // The words heard, in the window's language.
-    let as_shot_words = crate::i18n::text("As shot");
+    let menu_words = crate::i18n::text("White balance");
     let undo_words = crate::i18n::text("Undo");
     let wb_words = crate::i18n::text("WHITE BALANCE");
     for (row, monochrome) in [(1, false), (0, true)] {
@@ -1109,18 +1109,15 @@ fn a_screen_reader_hears_the_white_balance() {
         m.open(row);
         assert_eq!(app.get_monochrome_open(), monochrome);
         let live = Some(!monochrome);
-        let as_shot = the_one(app, Switch, "As shot");
+        let menu = the_one(app, Button, "White balance");
+        assert_eq!(heard(&menu), (Some(Button), menu_words.clone(), live, None));
+        // The white each frame arrived with (`ARRIVED`).
         assert_eq!(
-            heard(&as_shot),
-            (
-                Some(Switch),
-                as_shot_words.clone(),
-                live,
-                Some(app.get_as_shot())
-            ),
+            menu.accessible_value().as_deref(),
+            Some(crate::i18n::text("Custom").as_str())
         );
         assert_eq!(
-            crate::testing::spoken(app, "As shot").len(),
+            crate::testing::spoken(app, "White balance").len(),
             1,
             "heard once"
         );
@@ -1440,7 +1437,7 @@ impl Drop for Mono {
 
 /// On a monochrome frame the Develop tab's WHITE BALANCE rests
 /// whole: its sliders are disabled, and a drag, a double-click, the
-/// keys, As shot, Auto and its presets, Neutral, W, and the calls
+/// keys, the menu, Auto, Neutral, W, and the calls
 /// behind them change neither the edit nor the picture, which keeps
 /// the white it arrived with. The section still folds. A color frame
 /// opened after it is live again, and the monochrome one chosen
@@ -1465,16 +1462,15 @@ fn a_monochrome_frames_white_balance_rests() {
 
     let before = m.moved();
     assert!(!m.enabled(TEMPERATURE) && !m.enabled(TINT));
-    assert!(!control_enabled(app, "WhiteBalanceSection::as-shot-toggle"));
+    assert!(!control_enabled(app, "WhiteBalanceSection::white-menu"));
     assert!(!control_enabled(app, "WhiteBalanceSection::neutral-button"));
     m.drag(TEMPERATURE);
     m.drag(TINT);
     m.double_click(TEMPERATURE);
     m.double_click(TINT);
-    crate::testing::click_switch_by_id(app, "WhiteBalanceSection::as-shot-toggle");
-    m.settle();
+    m.click_row("WhiteBalanceSection::white-menu");
+    assert!(!app.get_menu_up(), "no menu");
     m.click_row("WhiteBalanceSection::auto-button");
-    assert!(!app.get_menu_up(), "no presets' menu");
     m.click_row("WhiteBalanceSection::neutral-button");
     assert_eq!(app.get_picking(), "");
     crate::testing::press(app, "w");
@@ -1485,7 +1481,7 @@ fn a_monochrome_frames_white_balance_rests() {
     assert_eq!(app.get_panel_tab(), "Masks");
     assert_eq!(app.get_picking(), "");
     app.set_panel_tab("Develop".into());
-    app.set_wb_presets_shown(true);
+    app.set_whites_shown(true);
     assert_eq!(m.presets_shown(), 0, "the menu asked for does not open");
     // A warm picture for Auto to read: no white from it, and no
     // word of a miss either.
@@ -1508,8 +1504,7 @@ fn a_monochrome_frames_white_balance_rests() {
     // The calls behind As shot and a slider's reset, as a key or a
     // click that reached the control would make them: refused, the
     // edit's white shown again.
-    app.set_as_shot(!app.get_as_shot());
-    app.invoke_as_shot_toggled();
+    app.invoke_as_shot_picked();
     m.settle();
     assert_eq!(m.moved(), before, "As shot");
     app.set_temperature(app.get_temperature() + 500.0);
@@ -1535,7 +1530,7 @@ fn a_monochrome_frames_white_balance_rests() {
     m.open(1);
     assert!(!app.get_monochrome_open());
     assert!(m.enabled(TEMPERATURE) && m.enabled(TINT));
-    assert!(control_enabled(app, "WhiteBalanceSection::as-shot-toggle"));
+    assert!(control_enabled(app, "WhiteBalanceSection::white-menu"));
     assert!(control_enabled(app, "WhiteBalanceSection::neutral-button"));
     let before = m.moved();
     m.drag(TEMPERATURE);
@@ -1792,8 +1787,9 @@ fn stored_arrived(m: &Mono) {
     }
 }
 
-fn click_as_shot(m: &Mono) {
-    crate::testing::click_switch_by_id(&m.app, "WhiteBalanceSection::as-shot-toggle");
+fn click_auto(m: &Mono) {
+    let (at, size) = crate::testing::by_id(&m.app, "WhiteBalanceSection::auto-button");
+    crate::testing::click(&m.app, at.x + size.width / 2.0, at.y + size.height / 2.0);
     m.settle();
 }
 
@@ -1803,14 +1799,12 @@ fn click_follow_global(m: &Mono) {
 }
 
 #[test]
-fn a_focused_as_shot_takes_no_key_on_a_monochrome_frame() {
-    // Left alone: As shot asks a develop, whose newer generation
-    // the open landing after it then gives way to.
+fn a_focused_auto_takes_no_key_on_a_monochrome_frame() {
     a_focused_control_takes_no_key(
         "mono-focus-left",
         false,
         Route::Left,
-        click_as_shot,
+        click_auto,
         &button_keys(),
     );
 }

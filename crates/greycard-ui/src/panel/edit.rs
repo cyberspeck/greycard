@@ -687,6 +687,15 @@ fn step_a_setting(st: &mut State, panel: Edit) {
     });
 }
 
+/// The next change to the panel a step of its own ([`step_a_setting`])
+/// though it moves the setting the last one did: for a pick that
+/// replaces a value whole, so that an undo of it finds the value before.
+pub(crate) fn next_change_steps(st: &mut State) {
+    if let Some(m) = st.develop.moving.as_mut() {
+        m.settings.clear();
+    }
+}
+
 /// The steps owed ([`Moving::owed`]) recorded on the current frame's
 /// line, oldest first, as the save's rest records the panel: what
 /// records the panel does this first ([`panel_state`]). Let go instead
@@ -2395,13 +2404,6 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 return;
             };
             let mut st = state.borrow_mut();
-            // A custom white on the panel: As shot's switch, if it went
-            // off, has given back what it had; a slider, Auto, or the
-            // dropper chose a new one. Either way nothing is left to
-            // give back.
-            if !app.get_as_shot() {
-                crate::panel::color::forget_before_as_shot(&mut st);
-            }
             // A develop control reached in culling is the way out of
             // it: the frame develops, with that control as set.
             if st.culling.cull.is_some() {

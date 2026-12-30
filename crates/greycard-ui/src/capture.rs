@@ -140,7 +140,7 @@ pub(crate) enum Shown {
     ExportMenu,
     /// The Fit button's menu of zooms, open.
     Zoom,
-    /// The white balance's presets, open off Auto's chevron.
+    /// The white balance's menu, open.
     WhitePresets,
     /// The Crop tab's Guides list, open.
     Guides,
@@ -461,7 +461,7 @@ impl Shown {
             Self::Zoom => app.set_zoom_menu_shown(true),
             Self::WhitePresets => {
                 app.set_panel_tab("Develop".into());
-                app.set_wb_presets_shown(true);
+                app.set_whites_shown(true);
             }
             Self::Guides => {
                 app.set_panel_tab("Crop".into());

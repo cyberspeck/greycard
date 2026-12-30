@@ -1215,7 +1215,7 @@ pub(crate) fn toggle_parts(root: &i_slint_backend_testing::ElementHandle) -> Tog
 }
 
 /// The parts of the `Toggle` `id` (as
-/// `WhiteBalanceSection::as-shot-toggle`), scrolled into the panel's
+/// `WhiteBalanceSection::follow-global-toggle`), scrolled into the panel's
 /// view first as [`by_id`] scrolls.
 pub(crate) fn toggle_by_id(app: &App, id: &str) -> ToggleParts {
     by_id(app, id);

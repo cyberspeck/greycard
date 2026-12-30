@@ -926,7 +926,7 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
             st.develop.white_cache = None;
             // Show the frame's own white balance on the sliders, so a
             // custom setting starts from it; and keep it, for As shot
-            // switched back on.
+            // chosen again.
             // A picture's sliders are an offset from its own white, so
             // its As shot is the offset of zero.
             let camera = match kind {

@@ -1181,36 +1181,7 @@ pub(crate) fn picture_own(st: &State) -> Option<greycard_core::TempTint> {
         .map(|(own, _)| own)
 }
 
-/// As shot's switch, the panel already showing where it went: on, the
-/// sliders' custom white remembered for the open frame and the camera's
-/// put on them; off, the remembered white given back, if it is this
-/// frame's. A raw's camera white is a kelvin and Duv, a picture's the
-/// offset of none; the rule is one.
-fn as_shot_switched(st: &mut State, app: &App) {
-    let key = st.current.and_then(|c| st.key_of(c));
-    if app.get_as_shot() {
-        st.develop.before_as_shot = key.map(|k| (k, (app.get_temperature(), app.get_tint())));
-        if let Some((temperature, tint)) = st.develop.as_shot_white {
-            app.set_temperature(temperature);
-            app.set_tint(tint);
-        }
-    } else if let Some((owner, (temperature, tint))) = st.develop.before_as_shot.take()
-        && key.as_ref() == Some(&owner)
-    {
-        app.set_temperature(temperature);
-        app.set_tint(tint);
-    }
-}
-
-/// The white As shot replaced, forgotten: the white was set some other
-/// way (a slider, Auto, the Neutral dropper, an undo or redo, a reset, a
-/// preset, a paste or a sync), so switching As shot off has nothing to
-/// give back. Another frame opened forgets it too.
-pub(crate) fn forget_before_as_shot(st: &mut State) {
-    st.develop.before_as_shot = None;
-}
-
-/// The white balance presets on Auto's menu, in its order: the key the
+/// The presets on the white balance's menu, in its order: the key the
 /// menu passes back (its English words; the menu shows them
 /// translated) and the light it names in the global sliders' own
 /// terms, kelvin and Duv, the scale As shot reads a camera's gains
@@ -1237,28 +1208,53 @@ pub(crate) fn white_preset(key: &str) -> Option<(f32, f32)> {
         .map(|&(_, temperature, tint)| (temperature, tint))
 }
 
+/// The key of the global white in force, which the menu's button
+/// shows in words: "As shot", the preset whose values the sliders
+/// read, or "Custom". Worked out from the panel, never stored, so an
+/// edit from before the menu is named too. Compared as the sliders
+/// print them, in whole kelvin and thousandths. A picture's sliders
+/// are an offset, which no preset names.
+pub(crate) fn white_name((as_shot, temperature, tint): WhiteKey, picture: bool) -> &'static str {
+    let read = |temperature: f32, tint: f32| (temperature.round(), (tint * 1000.0).round());
+    if as_shot {
+        return "As shot";
+    }
+    WHITE_PRESETS
+        .iter()
+        .find(|&&(_, t, d)| !picture && read(t, d) == read(temperature, tint))
+        .map_or("Custom", |&(key, ..)| key)
+}
+
 pub(crate) fn install(app: &App, state: &Rc<Shared>, _worker: &Rc<Worker>) {
-    // As shot switched on the panel: on, the custom white it replaces
-    // is remembered and the sliders show the camera's white again; off,
-    // the remembered white comes back, or with none the sliders stay
-    // at the camera's. Either way the picture develops as a slider's
-    // move does, one step. Moving a slider turns it off on the panel's
-    // side, in the same change, so the move is one step, and gives
-    // nothing back (`forget_before_as_shot`).
+    app.on_white_name(|as_shot, temperature, tint, picture| {
+        white_name((as_shot, temperature, tint), picture).into()
+    });
+    // As shot chosen in the menu: the sliders show the camera's white
+    // again, a raw's kelvin and Duv or a picture's offset of none, and
+    // the picture develops as a slider's move does, one step, its own
+    // however soon after the last change, as a preset's is. Before
+    // the decode has read that white, the sliders wait for it.
     {
         let (state, app_weak) = (state.clone(), app.as_weak());
-        app.on_as_shot_toggled(move || {
+        app.on_as_shot_picked(move || {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
             if white_refused(&state.borrow(), &app) {
                 return;
             }
-            as_shot_switched(&mut state.borrow_mut(), &app);
+            crate::panel::edit::next_change_steps(&mut state.borrow_mut());
+            app.set_as_shot(true);
+            let camera = state.borrow().develop.as_shot_white;
+            if let Some((temperature, tint)) = camera {
+                app.set_temperature(temperature);
+                app.set_tint(tint);
+            }
+            app.invoke_stop_placing();
             app.invoke_develop_changed();
         });
     }
-    // A preset from Auto's menu: the sliders at the light it names
+    // A preset from the menu: the sliders at the light it names
     // and As shot off, in one change, so it is one step, as Auto's is.
     // A raw's only: a picture's sliders are an offset from its own
     // white, which no preset's light is read against.
@@ -1275,6 +1271,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, _worker: &Rc<Worker>) {
                 tracing::warn!("white balance: no preset {key:?}");
                 return;
             };
+            crate::panel::edit::next_change_steps(&mut state.borrow_mut());
             app.set_as_shot(false);
             app.set_temperature(temperature);
             app.set_tint(tint);
@@ -1285,8 +1282,8 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, _worker: &Rc<Worker>) {
     // A double-click on Temperature or Tint: that slider alone back
     // to the camera's value, the other left where it stands, and
     // nothing else: As shot is left as it is, off after a move, even
-    // when both sliders then stand at the camera's values. Turning As
-    // shot on is what puts both back. One step, as a move is.
+    // when both sliders then stand at the camera's values. Choosing As
+    // shot is what puts both back. One step, as a move is.
     {
         let (state, app_weak) = (state.clone(), app.as_weak());
         app.on_wb_slider_reset(move |which| {
