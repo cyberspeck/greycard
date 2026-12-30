@@ -22,7 +22,9 @@ as when the digits were fixed; both rows now say so in red.
 **The menu bar** shows the chord when it is one a menu can show. The
 Label menu's red to blue now run the key's own path, not the frame
 menu's: a menu hears a held shortcut's repeats, and each would have
-turned the label on or off again. Purple and None have no key.
+turned the label on or off again. Purple and None have no key. As the
+key does, red to blue also leave Original for the edit; Purple and None
+do not.
 
 The Rating menu always sets the stars it names (§1140), and the menu
 hears a chord before the window. So with **Clear a rating by pressing
