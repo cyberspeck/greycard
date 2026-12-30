@@ -997,11 +997,6 @@ Requests nobody has agreed to yet. A line here is not a promise.
       the full one is made, by itself and with no setting, so stepping
       through large raws on a slow machine is not a wait at each (issue
       1175, asked as a lock on the preview's resolution)
-- [ ] A delete to the trash on macOS in fewer calls: each frame is its
-      own Finder script today, so twenty frames take minutes on an
-      external drive; batch the frames a call, or use the file manager's
-      trash if Put Back survives it; the archive's Remove rejects goes
-      one item at a time too (issue 1221, 2026-12-30)
 
 ### Platforms, packaging, and code health
 
@@ -3200,6 +3195,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       frame's denoise ahead of time does not run on shared memory; the
       models' peaks are one RTX 5070 Ti's, with no margin for Core ML or
       integrated GPUs, and want measuring on a Mac
+- [ ] The trash in batches on macOS (§1149), what is left: never run on
+      a Mac, so time 1, 10, and 30 frames on an external drive, and if
+      Finder's time is by the file a batch of 32 can pass the two-minute
+      Apple event limit and the status would name frames that then go:
+      shrink the batch or size it by the last call's time; the archive's
+      Remove rejects still goes one entry at a time (issue 1221)
 
 ### Platforms, packaging, and code health
 
