@@ -2942,6 +2942,20 @@ fn each_setting_moved_within_the_rest_is_a_step_of_its_own() {
     rest();
     let now = looks(&state);
     assert_eq!(now[now.len() - 2..], [(0.6, 0.4), (0.6, 0.1)], "{now:?}");
+
+    // Nor after a second move and undo, which leave the line as the
+    // first undo did: as many states, the same one current.
+    for ev in [0.7, 0.8] {
+        app.set_exposure(ev);
+        app.invoke_view_changed();
+        quick();
+        app.invoke_undo();
+    }
+    app.set_shadows(0.2);
+    app.invoke_view_changed();
+    rest();
+    let now = looks(&state);
+    assert_eq!(now[now.len() - 2..], [(0.6, 0.1), (0.6, 0.2)], "{now:?}");
 }
 
 /// Something that lands under the panel after the change that asked for
