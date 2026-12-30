@@ -45,6 +45,7 @@ mod fill_disk;
 mod fill_mark;
 mod mattes;
 mod memory;
+mod merge_room;
 mod models;
 mod parts;
 mod rasters;
@@ -471,6 +472,14 @@ pub struct Ai {
     /// Asked in the making of a fill whether its patch is still wanted
     /// ([`Ai::set_fill_wanted`]).
     fill_wanted: Option<fill::FillWanted>,
+    /// Whether a develop waits on a removal ([`Ai::set_fill_pauses`]).
+    fill_pauses: Option<fill::FillPauses>,
+    /// A removal put aside for one, half a megabyte. Past a frame left
+    /// ([`Ai::forget`]): it is known by its own window's pixels, and the
+    /// frame opened again goes on with it.
+    partway: Option<greycard_ai::remove::Partway>,
+    /// One was, since last asked ([`Ai::take_fill_put_aside`]).
+    fill_put_aside: bool,
     /// Told before a learned mask's run on the CPU for the card's
     /// memory ([`Ai::set_on_cpu`]).
     on_cpu: Option<OnCpu>,
@@ -696,6 +705,9 @@ impl Ai {
             mask_short: false,
             card_release: None,
             fill_wanted: None,
+            fill_pauses: None,
+            partway: None,
+            fill_put_aside: false,
             on_cpu: None,
             mask_cpu: false,
             stepped_down: false,
