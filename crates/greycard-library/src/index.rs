@@ -8178,6 +8178,112 @@ pub(crate) mod tests {
         greycard_core::testing::remove_dir_retry(&dir);
     }
 
+    /// A camera's JPEG and its raw name one body and one lens two ways
+    /// (issue 225): each is one chip, a chip or a term in any spelling
+    /// finds every frame of it, as a filter saved from an older index
+    /// has it, and the rows keep what the files say.
+    #[test]
+    fn a_camera_or_a_lens_spelled_two_ways_is_one_chip() {
+        use crate::filter::{Facet, Term};
+        let dir = scratch("one-name");
+        // As the EXIF has the names, and as the decoder does.
+        let as_decoded =
+            |of: &crate::fixture::Frame<'static>, make, model, lens| crate::fixture::Frame {
+                make,
+                model,
+                lens,
+                ..*of
+            };
+        write_frame(&dir.join("a.tif"), &A7, 1);
+        let a7 = as_decoded(&A7, "Sony", "ILCE-7M4", "FE 24-70mm f/2.8 GM II");
+        write_frame(&dir.join("b.tif"), &a7, 2);
+        write_frame(&dir.join("c.tif"), &R6, 3);
+        let r6 = as_decoded(&R6, "Canon", "EOS R6 Mark II", "RF 50mm F1.8 STM");
+        write_frame(&dir.join("d.tif"), &r6, 4);
+        // A lens the decoder's table lacks, twice one way and once
+        // another.
+        for (name, lens) in [
+            ("e.tif", "Acme 35mm F2.0 X"),
+            ("f.tif", "Acme 35mm F2.0 X"),
+            ("g.tif", "ACME 35mm f/2 X"),
+        ] {
+            let r5 = as_decoded(&R5, "Canon", "Canon EOS R5", lens);
+            write_frame(&dir.join(name), &r5, name.as_bytes()[0].into());
+        }
+        let mut lib = Library::open_in_memory().unwrap();
+        lib.index_folder(&dir, &mut quiet()).unwrap();
+
+        let counts = |facet| -> Vec<(String, usize)> {
+            lib.facet_counts(facet, None, &Filter::default())
+                .unwrap()
+                .into_iter()
+                .map(|c| (c.label, c.count))
+                .collect()
+        };
+        let pairs = |want: &[(&str, usize)]| -> Vec<(String, usize)> {
+            want.iter().map(|(v, n)| (v.to_string(), *n)).collect()
+        };
+        assert_eq!(
+            counts(Facet::Camera),
+            pairs(&[
+                ("Canon EOS R5", 3),
+                ("Canon EOS R6 Mark II", 2),
+                ("Sony ILCE-7M4", 2)
+            ])
+        );
+        assert_eq!(
+            counts(Facet::Lens),
+            pairs(&[
+                ("Acme 35mm F2.0 X", 3),
+                ("FE 24-70mm F2.8 GM II", 2),
+                ("RF 50mm F1.8 STM", 2)
+            ])
+        );
+        for (facet, spelled, n) in [
+            (Facet::Camera, "SONY ILCE-7M4", 2),
+            (Facet::Camera, "Sony ILCE-7M4", 2),
+            (Facet::Camera, "Canon EOS R6m2", 2),
+            (Facet::Lens, "RF50mm F1.8 STM", 2),
+            (Facet::Lens, "ACME 35mm f/2 X", 3),
+        ] {
+            let values = vec![spelled.to_string()];
+            let on = Filter {
+                terms: vec![Term::Facet {
+                    facet,
+                    values: values.clone(),
+                }],
+            };
+            assert_eq!(lib.count(&on).unwrap(), n, "{spelled}");
+            let out = Filter {
+                terms: vec![Term::NotFacet { facet, values }],
+            };
+            assert_eq!(lib.count(&out).unwrap(), 7 - n, "not {spelled}");
+        }
+        for (typed, n) in [
+            (r#"camera="SONY ILCE-7M4""#, 2),
+            (r#"camera!="SONY ILCE-7M4""#, 5),
+            (r#"camera="Canon EOS R6m2""#, 2),
+            (r#"camera:"Mark II""#, 2),
+            (r#"lens="RF50mm F1.8 STM""#, 2),
+            (r#"lens:"RF 50mm""#, 2),
+            // The file's own spelling is still found, where it has it.
+            ("lens:RF50mm", 1),
+            ("camera:R6m2", 1),
+        ] {
+            let filter = Filter::parse(typed).unwrap();
+            assert_eq!(lib.count(&filter).unwrap(), n, "{typed}");
+        }
+
+        let kept = lib.by_path(&dir.join("a.tif")).unwrap().unwrap().exif;
+        assert_eq!(
+            (kept.make.as_str(), kept.camera.as_str()),
+            ("SONY", "SONY ILCE-7M4")
+        );
+        let named = lib.named(Facet::Lens).unwrap();
+        let rf = named.iter().find(|(n, _)| n == "RF 50mm F1.8 STM").unwrap();
+        assert_eq!(rf.1, ["RF50mm F1.8 STM", "RF 50mm F1.8 STM"]);
+    }
+
     /// The filter bar's chips: a facet's values counted with one
     /// `GROUP BY`, and a chip pressed matches exactly the files its
     /// count counted, whatever the facet.
@@ -8194,7 +8300,6 @@ pub(crate) mod tests {
         s.save(&r6b).unwrap();
         let mut lib = Library::open_in_memory().unwrap();
         lib.index_folder(&dir, &mut quiet()).unwrap();
-        let sony = lib.by_path(&a7).unwrap().unwrap().exif.camera;
         let counts = |facet, within: Option<&[i64]>, filter: &Filter| -> Vec<(String, usize)> {
             lib.facet_counts(facet, within, filter)
                 .unwrap()
@@ -8208,14 +8313,18 @@ pub(crate) mod tests {
         let all = Filter::default();
         assert_eq!(
             counts(Facet::Camera, None, &all),
-            pairs(&[("Canon EOS R6m2", 2), ("Canon EOS R5", 1), (&sony, 1)])
+            pairs(&[
+                ("Canon EOS R6 Mark II", 2),
+                ("Canon EOS R5", 1),
+                ("Sony ILCE-7M4", 1)
+            ])
         );
         assert_eq!(
             counts(Facet::Lens, None, &all),
             pairs(&[
-                ("RF50mm F1.8 STM", 2),
+                ("RF 50mm F1.8 STM", 2),
                 ("FE 24-70mm F2.8 GM II", 1),
-                ("RF35mm F1.4 L VCM", 1)
+                ("RF 35mm F1.4L VCM", 1)
             ])
         );
         // Numbers in their own order, not the text's: 100 before 3200.
@@ -8304,7 +8413,7 @@ pub(crate) mod tests {
         let two: Vec<i64> = ids.iter().flatten().copied().collect();
         assert_eq!(
             counts(Facet::Camera, Some(&two), &all),
-            pairs(&[("Canon EOS R5", 1), ("Canon EOS R6m2", 1)])
+            pairs(&[("Canon EOS R5", 1), ("Canon EOS R6 Mark II", 1)])
         );
         assert_eq!(counts(Facet::Camera, Some(&[]), &all), pairs(&[]));
         let every: Vec<i64> = lib
@@ -11297,7 +11406,7 @@ pub(crate) mod tests {
             lib.index_folder(&shoot_dir, &mut quiet()).unwrap();
             lib.conn
                 .execute_batch(
-                    "UPDATE files SET make = 'Panasonic', lens = NULL, focus = 0.5 WHERE name = 'a.tif';
+                    "UPDATE files SET make = 'Panasonic', lens = NULL WHERE name = 'a.tif';
                      UPDATE files SET make = 'OLYMPUS IMAGING CORP.', lens = '' WHERE name = 'b.tif';
                      UPDATE files SET make = 'OM Digital Solutions', lens = NULL WHERE name = 'c.tif';
                      UPDATE files SET make = 'Panasonic', lens = 'LUMIX G 20/F1.7' WHERE name = 'd.tif';
@@ -11329,6 +11438,10 @@ pub(crate) mod tests {
                 ("e.tif", None)
             ]
         );
+        // Set here: a later step clears a TIFF's score.
+        lib.conn
+            .execute("UPDATE files SET focus = 0.5 WHERE name = 'a.tif'", [])
+            .unwrap();
         let hash_a: String = lib
             .conn
             .query_row("SELECT hash FROM files WHERE name = 'a.tif'", [], |r| {
@@ -11612,6 +11725,61 @@ pub(crate) mod tests {
                 ("c.CR3".to_string(), Some(0.5), true),
             ]
         );
+        drop(lib);
+        greycard_core::testing::remove_dir_retry(&dir);
+    }
+
+    /// A schema 44 library forgets the focus scores and looks of the
+    /// pictures that may decode to linear floats, which were taken for
+    /// sRGB's values, and keeps every other file's.
+    #[test]
+    fn a_schema_44_library_scores_its_float_pictures_again() {
+        let dir = scratch("migrate-44-picture-color");
+        let db = dir.join("library.sqlite");
+        let shoot = dir.join("shoot");
+        std::fs::create_dir_all(&shoot).unwrap();
+        let again = ["a.TIF", "b.tiff", "c.jxl", "d.HEIC", "e.heif", "f.hif"];
+        let kept = ["g.jpg", "h.JPEG", "i.png", "j.dng", "k.CR3"];
+        {
+            let mut lib = Library::open(&db).unwrap();
+            for name in again.iter().chain(&kept) {
+                // Rows alone: a HEIF is listed only where one is read.
+                lib.conn
+                    .execute(
+                        "INSERT INTO files (path, folder, folder_text, name, size, mtime, hash) \
+                         VALUES (?1, x'2f', '/', ?1, 1, 1, ?1)",
+                        [name],
+                    )
+                    .unwrap();
+            }
+            lib.conn_mut()
+                .execute_batch(&format!(
+                    "UPDATE files SET focus = 0.5;
+                     INSERT INTO looks (file, mtime, signature, focus)
+                         SELECT id, mtime, x'00', 0.5 FROM files;
+                     PRAGMA user_version = {};",
+                    crate::PICTURE_COLOR_FROM
+                ))
+                .unwrap();
+        }
+        let lib = Library::open(&db).unwrap();
+        let rows: Vec<(String, Option<f64>, bool)> = lib
+            .conn
+            .prepare(
+                "SELECT name, focus, EXISTS (SELECT 1 FROM looks WHERE looks.file = files.id)
+                 FROM files ORDER BY id",
+            )
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let want: Vec<(String, Option<f64>, bool)> = again
+            .iter()
+            .map(|n| (n.to_string(), None, false))
+            .chain(kept.iter().map(|n| (n.to_string(), Some(0.5), true)))
+            .collect();
+        assert_eq!(rows, want);
         drop(lib);
         greycard_core::testing::remove_dir_retry(&dir);
     }

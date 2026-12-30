@@ -1210,7 +1210,7 @@ fn the_menu_shows_a_ratings_chord() {
     bind_only(&[]);
     for asked in [
         r#"root.menu-key("0""#,
-        r#"root.menu-key("" + n"#,
+        r#"root.menu-key(root.rating-key-clears ? "" : "" + n"#,
         r#"root.menu-key(n >= 1 && n <= 4 ? "" + (n + 5) : """#,
     ] {
         assert!(greycard_slint::APP_SLINT.contains(asked), "{asked}");
@@ -1245,6 +1245,57 @@ fn a_held_label_chord_labels_once() {
         .dispatch_event(WindowEvent::KeyReleased { text: "k".into() });
     app.window()
         .dispatch_event(WindowEvent::KeyReleased { text: ctrl });
+    bind_only(&[]);
+}
+
+/// A rating's chord with a modifier, which the menu hears first: held,
+/// it rates one frame with Move on, and with the setting that lets a
+/// rating key clear, the second press clears.
+#[test]
+fn a_ratings_chord_does_what_its_digit_does() {
+    let (app, state, _worker) = develop_window();
+    let ratings = || -> Vec<u8> {
+        let st = state.borrow();
+        st.sidecars.iter().map(|s| s.meta.rating).collect()
+    };
+    load(
+        &app,
+        &BTreeMap::from([("rating-3".to_string(), "Ctrl+K".to_string())]),
+    );
+    slint::platform::update_timers_and_animations();
+    let ctrl = SharedString::from(Key::Control);
+    let press_held = |repeats: usize| {
+        app.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
+        menu_repeat::key_pressed(false);
+        app.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: "k".into() });
+        for _ in 0..repeats {
+            menu_repeat::key_pressed(true);
+            repeated(&app, "k");
+        }
+        menu_repeat::key_released(false);
+        app.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: "k".into() });
+        app.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: ctrl.clone() });
+    };
+    app.set_cull_move_on(true);
+    app.invoke_cull_move_on_changed();
+    press_held(3);
+    assert_eq!(ratings(), [3, 0, 0], "held: one frame");
+    app.set_cull_move_on(false);
+    app.invoke_cull_move_on_changed();
+    app.invoke_select(0);
+    press_held(0);
+    assert_eq!(ratings(), [3, 0, 0], "off: it stays");
+    app.set_rating_key_clears(true);
+    app.invoke_rating_key_clears_changed();
+    slint::platform::update_timers_and_animations();
+    press_held(3);
+    assert_eq!(ratings(), [0, 0, 0], "on: it clears, once");
+    press_held(0);
+    assert_eq!(ratings(), [3, 0, 0], "and sets again");
     bind_only(&[]);
 }
 

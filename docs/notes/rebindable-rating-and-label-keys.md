@@ -23,3 +23,9 @@ as when the digits were fixed; both rows now say so in red.
 Label menu's red to blue now run the key's own path, not the frame
 menu's: a menu hears a held shortcut's repeats, and each would have
 turned the label on or off again. Purple and None have no key.
+
+The Rating menu always sets the stars it names (§1140), and the menu
+hears a chord before the window. So with **Clear a rating by pressing
+its key again** on, the items for 1 to 5 show no chord, and the key
+goes to the window, where a second press clears. A held chord rates
+once there too, or with Move on it would rate a run of frames.

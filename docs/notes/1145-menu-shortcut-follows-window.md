@@ -1,4 +1,4 @@
-# A menu item gives up a shortcut the window reads as another's
+# §1145. A menu item gives up a shortcut the window reads as another's (2026-12-30)
 
 *2026-12-27*
 
