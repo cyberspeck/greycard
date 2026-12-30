@@ -2614,12 +2614,15 @@ export component App inherits Window {
     callback wb-auto();
     // A white balance preset by its key (`panel::color::WHITE_PRESETS`).
     callback wb-preset(string);
-    // Raised for a snapshot: Auto's menu of presets, open.
-    in-out property <bool> wb-presets-shown: false;
+    // The global white in force by its key, from As shot, the
+    // sliders, and whether the file is a picture (`panel::color::white_name`).
+    pure callback white-name(bool, float, float, bool) -> string;
+    // Raised for a snapshot: the white balance's menu, open.
+    in-out property <bool> whites-shown: false;
     callback light-auto();
-    // As shot switched on the panel (`panel::color`): on, the
+    // As shot chosen in the white balance's menu (`panel::color`): the
     // sliders go back to the camera's white.
-    callback as-shot-toggled();
+    callback as-shot-picked();
     // A double-click on the global Temperature or Tint (`panel::color`):
     // that slider back to the camera's value.
     callback wb-slider-reset(string);
@@ -7642,8 +7645,10 @@ export component App inherits Window {
                                     // As Fit's menu: the keys before it opens,
                                     // and back to them after a pick.
                                     menu-opening => { keys.focus(); }
+                                    white: root.white-name(root.as-shot, root.temperature, root.tint, root.picture-open);
+                                    as-shot-picked => { root.as-shot-picked(); root.menu-done(); }
                                     wb-preset(p) => { root.wb-preset(p); root.menu-done(); }
-                                    presets-shown <=> root.wb-presets-shown;
+                                    whites-shown <=> root.whites-shown;
                                     temperature <=> root.temperature;
                                     tint <=> root.tint;
                                     raw-input: root.raw-input;
@@ -7654,7 +7659,6 @@ export component App inherits Window {
                                     tint-min: root.picture-tint-min;
                                     tint-max: root.picture-tint-max;
                                     develop-changed => { root.develop-changed(); }
-                                    as-shot-toggled => { root.as-shot-toggled(); }
                                     wb-slider-reset(w) => { root.wb-slider-reset(w); }
                                 }
                                 // The chosen mask's own white balance: the light

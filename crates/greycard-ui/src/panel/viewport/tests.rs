@@ -3805,7 +3805,7 @@ pub(crate) fn daylight_frame() -> RawFrame {
 /// The Temperature and Tint sliders are live under As shot, showing
 /// the camera's white; a drag of Temperature turns As shot off by
 /// itself, leaves the slider where the pointer let go, and is one
-/// step of the history; As shot switched back on puts the sliders
+/// step of the history; As shot chosen again puts the sliders
 /// and the picture back. Judged on the picture developed: a white
 /// patch, neutral as shot, warms with the move and is neutral again
 /// after.
@@ -3894,9 +3894,9 @@ fn moving_temperature_turns_as_shot_off_and_as_shot_puts_it_back() {
         "a higher temperature renders warmer: {warmed:?} against {neutral:?}"
     );
 
-    // As shot back on: the camera's white on the sliders and on
+    // As shot chosen again: the camera's white on the sliders and on
     // the picture.
-    crate::testing::click_switch_by_id(&app, "WhiteBalanceSection::as-shot-toggle");
+    pick_white(&app, 1);
     wait();
     assert!(app.get_as_shot());
     assert_eq!((app.get_temperature(), app.get_tint()), as_shot);
@@ -3966,7 +3966,7 @@ fn moving_temperature_turns_as_shot_off_and_as_shot_puts_it_back() {
     );
     assert_eq!(state.borrow().sidecars[0].history.len(), steps + 2);
 
-    // As shot switched on from a custom pair: both sliders, and the
+    // As shot chosen from a custom pair: both sliders, and the
     // picture, at the camera's.
     drag_slider(
         "WhiteBalanceSection::temperature-slider",
@@ -3984,7 +3984,7 @@ fn moving_temperature_turns_as_shot_off_and_as_shot_puts_it_back() {
     );
     assert!(!app.get_as_shot());
     assert_ne!(patch(&app), neutral);
-    crate::testing::click_switch_by_id(&app, "WhiteBalanceSection::as-shot-toggle");
+    pick_white(&app, 1);
     wait();
     assert!(app.get_as_shot());
     assert_eq!((app.get_temperature(), app.get_tint()), as_shot);
@@ -4109,11 +4109,30 @@ fn settle() {
     ));
 }
 
-/// As shot's switch flipped, as a click does it.
-fn switch_as_shot(app: &App, on: bool) {
-    app.set_as_shot(on);
-    app.invoke_as_shot_toggled();
+/// The `row`th of the white balance's menu picked (As shot the first),
+/// the menu opened by a click on its button.
+fn pick_white(app: &App, row: usize) {
+    use slint::platform::Key;
+    let (at, size) = crate::testing::by_id(app, WHITE_MENU);
+    crate::testing::click(app, at.x + size.width / 2.0, at.y + size.height / 2.0);
+    for _ in 0..row {
+        crate::testing::press(app, Key::DownArrow);
+    }
+    crate::testing::press(app, Key::Return);
+    slint::platform::update_timers_and_animations();
     settle();
+}
+
+const WHITE_MENU: &str = "WhiteBalanceSection::white-menu";
+
+/// The white the menu's button names, as a screen reader hears it, and
+/// the one its rows would check.
+fn named(app: &App) -> String {
+    crate::testing::by_id(app, WHITE_MENU);
+    crate::testing::all_by_id(app, WHITE_MENU)[0]
+        .accessible_value()
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// A slider moved, as the section's `changed` does it.
@@ -4129,101 +4148,145 @@ fn sliders(app: &App) -> (bool, f32, f32) {
     (app.get_as_shot(), app.get_temperature(), app.get_tint())
 }
 
-/// Discussion 59: As shot switched off gives back the custom white
-/// its switch replaced, one step each way; with none replaced (the
-/// frame opened at As shot) the sliders stay at the camera's.
+/// The menu's button names the white in force, whatever set it: As
+/// shot, a preset by its two values, and Custom after a slider, Auto,
+/// or the dropper. A white from a file or an undo is named the same
+/// way, and one a hair off a preset, as an import computes it, by the
+/// preset the sliders read.
 #[test]
-fn as_shot_off_gives_back_the_white_it_replaced() {
+fn the_white_balance_menu_names_the_white_in_force() {
+    let app = window(2);
+    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(2));
+    let camera = a_raw_up(&app, &state);
+    settle();
+    assert_eq!(named(&app), "As shot");
+    for (i, (key, temperature, tint)) in crate::panel::color::WHITE_PRESETS.into_iter().enumerate()
+    {
+        pick_white(&app, i + 2);
+        assert_eq!(sliders(&app), (false, temperature, tint), "{key}");
+        assert_eq!(named(&app), key);
+        // Off it by a slider's step, and back by hand.
+        move_white(&app, temperature + 50.0, tint);
+        assert_eq!(named(&app), "Custom", "{key} moved");
+        move_white(&app, temperature, tint + 0.001);
+        assert_eq!(named(&app), "Custom", "{key}'s tint moved");
+        move_white(&app, temperature + 0.3, tint - 0.0002);
+        assert_eq!(named(&app), key, "as the sliders read it");
+    }
+    app.invoke_undo();
+    assert_eq!(named(&app), "Custom");
+
+    pick_white(&app, 1);
+    assert_eq!(sliders(&app), (true, camera.0, camera.1));
+    assert_eq!(named(&app), "As shot");
+
+    let grid: Vec<[f32; 3]> = (0..2000)
+        .map(|i| {
+            let level = 0.05 + 0.5 * i as f32 / 2000.0;
+            [1.25 * level, level, 0.7 * level]
+        })
+        .collect();
+    AUTO_WHITE_GRID.with(|g| *g.borrow_mut() = Some((grid, 40)));
+    app.invoke_wb_auto();
+    settle();
+    assert_eq!(named(&app), "Custom", "Auto");
+    pick_white(&app, 1);
+    assert_eq!(
+        white_from_neutral(state.borrow_mut(), &app, [0.3, 0.3, 0.2]),
+        Ok(())
+    );
+    settle();
+    assert_eq!(named(&app), "Custom", "Neutral");
+
+    // Another frame and back: the first's own white named again.
+    pick_white(&app, 5);
+    assert_eq!(named(&app), "Tungsten");
+    app.invoke_select(1);
+    assert_eq!(named(&app), "As shot");
+    app.invoke_select(0);
+    assert_eq!(named(&app), "Tungsten");
+}
+
+/// As shot chosen is one step, and an undo brings back the white from
+/// before it, a redo As shot. Chosen again it is no step.
+#[test]
+fn as_shot_chosen_is_undone_to_the_white_before() {
     let app = window(1);
     let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
     let camera = a_raw_up(&app, &state);
     settle();
     let steps = || state.borrow().sidecars[0].history.len();
-    let wb = || state.borrow().develop.edit.white_balance.clone();
-    let custom = |t: f32, d: f32| WhiteBalance::Custom {
-        temperature: t as f64,
-        tint: d as f64,
-    };
-
-    // Opened at As shot: nothing to give back.
-    let at = steps();
-    switch_as_shot(&app, false);
-    assert_eq!(sliders(&app), (false, camera.0, camera.1));
-    assert_eq!(wb(), custom(camera.0, camera.1));
-    assert_eq!(steps(), at + 1);
-
-    // A custom white, As shot on and off: the custom white again.
     move_white(&app, 4000.0, 0.01);
     let at = steps();
-    switch_as_shot(&app, true);
+    app.set_picking("White".into());
+    pick_white(&app, 1);
+    assert_eq!(app.get_picking(), "", "the dropper put down");
     assert_eq!(sliders(&app), (true, camera.0, camera.1));
-    assert_eq!(wb(), WhiteBalance::AsShot);
-    assert_eq!(steps(), at + 1, "on is one step");
-    switch_as_shot(&app, false);
-    assert_eq!(sliders(&app), (false, 4000.0, 0.01));
-    assert_eq!(wb(), custom(4000.0, 0.01));
-    assert_eq!(steps(), at + 2, "off is one step");
-    assert!(state.borrow().develop.before_as_shot.is_none());
-    // Given back once: on and off again remembers it anew.
-    switch_as_shot(&app, true);
-    switch_as_shot(&app, false);
-    assert_eq!(sliders(&app), (false, 4000.0, 0.01));
-}
-
-/// Undo and redo across As shot's switch end on states that
-/// existed: the undo of "on" shows the custom white and forgets it,
-/// so the redo's As shot gives back nothing; the undo of the "off"
-/// that gave it back shows As shot, and an undo past that the
-/// custom white.
-#[test]
-fn as_shot_s_memory_and_the_history_agree() {
-    let app = window(1);
-    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
-    let camera = a_raw_up(&app, &state);
-    settle();
-    move_white(&app, 4000.0, 0.01);
-    let custom = (false, 4000.0, 0.01);
-    let shot = (true, camera.0, camera.1);
-
-    // On, off (given back), undo, undo, redo, redo.
-    switch_as_shot(&app, true);
-    switch_as_shot(&app, false);
-    assert_eq!(sliders(&app), custom);
-    app.invoke_undo();
-    assert_eq!(sliders(&app), shot);
-    app.invoke_undo();
-    assert_eq!(sliders(&app), custom);
-    app.invoke_redo();
-    assert_eq!(sliders(&app), shot);
-    app.invoke_redo();
-    assert_eq!(sliders(&app), custom);
-
-    // On, undo: the custom white, nothing remembered; redo: As
-    // shot, and off then leaves the camera's.
-    switch_as_shot(&app, true);
-    app.invoke_undo();
-    assert_eq!(sliders(&app), custom);
-    assert!(state.borrow().develop.before_as_shot.is_none());
-    app.invoke_redo();
-    assert_eq!(sliders(&app), shot);
-    switch_as_shot(&app, false);
-    assert_eq!(sliders(&app), (false, camera.0, camera.1));
-
-    // Undo that off, then on again from a custom white undone to:
-    // remembered once, given back once.
-    app.invoke_undo();
-    app.invoke_undo();
-    assert_eq!(sliders(&app), custom);
-    switch_as_shot(&app, true);
-    switch_as_shot(&app, false);
-    assert_eq!(sliders(&app), custom);
     assert_eq!(
         state.borrow().develop.edit.white_balance,
-        WhiteBalance::Custom {
-            temperature: 4000.0,
-            tint: 0.01_f32 as f64,
-        }
+        WhiteBalance::AsShot
     );
+    assert_eq!(steps(), at + 1, "one step");
+    pick_white(&app, 1);
+    assert_eq!(steps(), at + 1, "no step to where it stands");
+    app.invoke_undo();
+    assert_eq!(sliders(&app), (false, 4000.0, 0.01));
+    assert_eq!(named(&app), "Custom");
+    app.invoke_redo();
+    assert_eq!(sliders(&app), (true, camera.0, camera.1));
+    assert_eq!(named(&app), "As shot");
+}
+
+/// A pick from the menu is a step of its own, however soon after the
+/// change before it: a preset or a slider's move, then As shot or
+/// another preset within the save's rest, and an undo brings back the
+/// white from before the pick. The rest records the same steps.
+#[test]
+fn a_pick_soon_after_another_white_keeps_it_for_undo() {
+    let daylight = (false, 5500.0, 0.003);
+    let dragged = (false, 4000.0, 0.01);
+    let shade = (false, 7500.0, 0.003);
+    for (first, pick) in [
+        (daylight, None),
+        (dragged, None),
+        (dragged, Some(daylight)),
+        (daylight, Some(shade)),
+    ] {
+        for rested in [false, true] {
+            let app = window(1);
+            let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(1));
+            let camera = a_raw_up(&app, &state);
+            settle();
+            let shot = (true, camera.0, camera.1);
+            let steps = || state.borrow().sidecars[0].history.len();
+            let set = |white: (bool, f32, f32)| match white {
+                w if w == shot => app.invoke_as_shot_picked(),
+                w if w == daylight => app.invoke_wb_preset("Daylight".into()),
+                w if w == shade => app.invoke_wb_preset("Shade".into()),
+                _ => {
+                    app.set_as_shot(false);
+                    for t in [4600.0, 4300.0, 4000.0] {
+                        app.set_temperature(t);
+                        app.set_tint(0.01);
+                        app.invoke_develop_changed();
+                    }
+                }
+            };
+            let pick = pick.unwrap_or(shot);
+            let at = steps();
+            set(first);
+            set(pick);
+            if rested {
+                settle();
+                assert_eq!(steps(), at + 2, "{first:?}, {pick:?}: a step each");
+            }
+            assert_eq!(sliders(&app), pick);
+            app.invoke_undo();
+            assert_eq!(sliders(&app), first, "{pick:?} undone, rested: {rested}");
+            app.invoke_undo();
+            assert_eq!(sliders(&app), shot, "{first:?} undone");
+        }
+    }
 }
 
 /// Issue 128: each preset sets both sliders to its light and As
@@ -4280,10 +4343,11 @@ fn a_white_balance_preset_sets_the_sliders_in_one_step() {
     assert_eq!(steps(), at);
 }
 
-/// Auto's chevron opens the presets on a raw, and a pick from the
-/// keys sets the white as a call does. A picture has no menu.
+/// The white balance's menu holds As shot and the presets on a raw,
+/// the one in force checked, and a pick from the keys sets the white
+/// as a call does. A picture's holds As shot alone.
 #[test]
-fn autos_menu_holds_the_presets_on_a_raw_alone() {
+fn the_white_balance_menu_holds_the_presets_on_a_raw_alone() {
     use slint::platform::Key;
     let app = window(1);
     app.window()
@@ -4292,6 +4356,7 @@ fn autos_menu_holds_the_presets_on_a_raw_alone() {
     a_raw_up(&app, &state);
     settle();
     let names = [
+        "As shot",
         "Daylight",
         "Cloudy",
         "Shade",
@@ -4305,46 +4370,64 @@ fn autos_menu_holds_the_presets_on_a_raw_alone() {
             .map(|n| crate::testing::count_menu_entries(app, n))
             .collect::<Vec<_>>()
     };
-    assert_eq!(shown(&app), [0; 6], "no menu yet");
+    assert_eq!(shown(&app), [0; 7], "no menu yet");
 
-    // Asked open, as the chevron opens it: the six, once each;
-    // the third from the keys is Shade.
-    app.set_wb_presets_shown(true);
-    assert_eq!(shown(&app), [1; 6]);
-    for _ in 0..3 {
+    let checked = |app: &App| {
+        crate::testing::menu_entries(app)
+            .iter()
+            .filter(|e| e.accessible_checked() == Some(true))
+            .map(|e| e.accessible_label().unwrap_or_default().to_string())
+            .collect::<Vec<_>>()
+    };
+
+    // Asked open, as a click opens it: the seven, once each, and no
+    // Custom; the fourth from the keys is Shade.
+    app.set_whites_shown(true);
+    assert_eq!(shown(&app), [1; 7]);
+    assert_eq!(crate::testing::menu_entries(&app).len(), 7);
+    assert_eq!(checked(&app), ["As shot"]);
+    for _ in 0..4 {
         crate::testing::press(&app, Key::DownArrow);
     }
     crate::testing::press(&app, Key::Return);
     slint::platform::update_timers_and_animations();
     settle();
-    assert_eq!(shown(&app), [0; 6], "the menu is away");
+    assert_eq!(shown(&app), [0; 7], "the menu is away");
     assert_eq!(sliders(&app), (false, 7500.0, 0.003));
 
-    // A click on the chevron, at the right end of the section's
-    // Auto button (the Light section has an Auto too), opens it.
-    let auto = crate::testing::by_id(&app, "WhiteBalanceSection::auto-button");
-    crate::testing::click(
-        &app,
-        auto.0.x + auto.1.width - 12.0,
-        auto.0.y + auto.1.height / 2.0,
-    );
-    assert_eq!(shown(&app), [1; 6], "the chevron opens it");
+    // A click on the button, on the name or on the chevron, opens it.
+    let (at, size) = crate::testing::by_id(&app, WHITE_MENU);
+    for x in [at.x + 12.0, at.x + size.width - 12.0] {
+        crate::testing::click(&app, x, at.y + size.height / 2.0);
+        assert_eq!(shown(&app), [1; 7], "the click at {x} opens it");
+        assert_eq!(checked(&app), ["Shade"]);
+        crate::testing::press(&app, Key::Escape);
+        slint::platform::update_timers_and_animations();
+        assert_eq!(shown(&app), [0; 7]);
+    }
+    // At a custom white none is checked.
+    move_white(&app, 4000.0, 0.01);
+    app.set_whites_shown(true);
+    assert_eq!(shown(&app), [1; 7]);
+    assert!(checked(&app).is_empty());
     crate::testing::press(&app, Key::Escape);
     slint::platform::update_timers_and_animations();
-    assert_eq!(shown(&app), [0; 6]);
 
-    // A picture: no chevron, no menu, and a preset asked for
-    // anyway changes nothing.
+    // A picture: As shot alone, and a preset asked for anyway changes
+    // nothing.
     app.set_picture_open(true);
-    app.set_wb_presets_shown(true);
-    assert_eq!(shown(&app), [0; 6]);
+    app.set_whites_shown(true);
+    assert_eq!(shown(&app), [1, 0, 0, 0, 0, 0, 0]);
+    crate::testing::press(&app, Key::Escape);
+    slint::platform::update_timers_and_animations();
     let was = sliders(&app);
     app.invoke_wb_preset("Tungsten".into());
     settle();
     assert_eq!(sliders(&app), was);
 }
 
-/// Each of the presets' six has its icon drawn beside its words, in
+/// Each of the menu's seven has its icon drawn beside its words (the
+/// white in force its check), in
 /// the column a menu's row keeps for one, in either theme. Fit's
 /// zooms, which have none, leave that column bare, so the words of
 /// every menu stand at the same place.
@@ -4411,9 +4494,9 @@ fn each_white_balance_preset_has_its_icon_beside_it() {
     };
     for theme in ["Charcoal", "Light"] {
         app.global::<crate::Theme>().set_name(theme.into());
-        app.set_wb_presets_shown(true);
+        app.set_whites_shown(true);
         let ink = inks(&app);
-        assert_eq!(ink.len(), 6, "{theme}: the presets' six");
+        assert_eq!(ink.len(), 7, "{theme}: As shot and the presets");
         assert!(
             ink.iter().all(|&n| n >= 12),
             "{theme}: an icon each, {ink:?}"
@@ -4431,12 +4514,12 @@ fn each_white_balance_preset_has_its_icon_beside_it() {
     }
 }
 
-/// The presets' menu keeps the keys as the zooms' does: the click that
-/// closes it, on the strip or on the picture with the dropper in
-/// hand, is no click; and after a pick Return and Space are the
-/// window's, not Auto's.
+/// The white balance's menu keeps the keys as the zooms' does: the
+/// click that closes it, on the strip or on the picture with the
+/// dropper in hand, is no click; and after a pick Return and Space are
+/// the window's, not the button's.
 #[test]
-fn the_presets_menu_hands_the_keys_back() {
+fn the_white_balance_menu_hands_the_keys_back() {
     use slint::platform::Key;
     use std::cell::Cell;
     let app = window(3);
@@ -4445,19 +4528,12 @@ fn the_presets_menu_hands_the_keys_back() {
     let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(3));
     a_raw_up(&app, &state);
     settle();
-    let autos = Rc::new(Cell::new(0));
-    let counted = autos.clone();
-    app.on_wb_auto(move || counted.set(counted.get() + 1));
     let picks = Rc::new(Cell::new(0));
     let counted = picks.clone();
     app.on_pick_pressed(move |_, _| counted.set(counted.get() + 1));
     let chevron = || {
-        let auto = crate::testing::by_id(&app, "WhiteBalanceSection::auto-button");
-        crate::testing::click(
-            &app,
-            auto.0.x + auto.1.width - 12.0,
-            auto.0.y + auto.1.height / 2.0,
-        );
+        let (at, size) = crate::testing::by_id(&app, WHITE_MENU);
+        crate::testing::click(&app, at.x + size.width - 12.0, at.y + size.height / 2.0);
         // What every surface asks before taking a press: without
         // it the closing click below would be a click.
         assert!(app.get_menu_up(), "the menu took the keys' focus");
@@ -4479,9 +4555,10 @@ fn the_presets_menu_hands_the_keys_back() {
     assert_eq!(picks.get(), 0, "the closing click picked nothing");
     app.set_picking("".into());
 
-    // Daylight picked from the keys; then Return and Space press
-    // no Auto.
+    // Daylight picked from the keys; then Return and Space open no
+    // menu.
     chevron();
+    crate::testing::press(&app, Key::DownArrow);
     crate::testing::press(&app, Key::DownArrow);
     crate::testing::press(&app, Key::Return);
     i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(20));
@@ -4490,7 +4567,11 @@ fn the_presets_menu_hands_the_keys_back() {
     assert_eq!(sliders(&app), (false, 5500.0, 0.003));
     crate::testing::press(&app, Key::Return);
     crate::testing::press(&app, " ");
-    assert_eq!(autos.get(), 0, "the keys are not Auto's");
+    assert_eq!(
+        crate::testing::count_menu_entries(&app, "Daylight"),
+        0,
+        "the keys are not the button's"
+    );
     assert_eq!(sliders(&app), (false, 5500.0, 0.003));
 }
 
@@ -4623,88 +4704,30 @@ fn the_masks_menus_hand_the_keys_back() {
     assert_eq!(kinds.borrow().len(), 1);
 }
 
-/// A new white chosen under As shot (a slider, Auto, the Neutral
-/// dropper) turns it off and forgets the white it replaced; so
-/// does another frame opened.
+/// A picture's As shot is the offset of none, its offset Custom even
+/// at a preset's own numbers, and an undo of As shot brings it back.
 #[test]
-fn a_new_white_or_another_frame_forgets_what_as_shot_replaced() {
-    let app = window(2);
-    let (state, _worker) = crate::testing::state_for(&app, crate::testing::folder(2));
-    let camera = a_raw_up(&app, &state);
-    settle();
-    let remembered = || state.borrow().develop.before_as_shot.is_some();
-
-    // A slider.
-    move_white(&app, 4000.0, 0.01);
-    switch_as_shot(&app, true);
-    assert!(remembered());
-    move_white(&app, 7000.0, 0.01);
-    assert!(!remembered());
-    assert_eq!(sliders(&app), (false, 7000.0, 0.01));
-
-    // Auto.
-    switch_as_shot(&app, true);
-    assert!(remembered());
-    let grid: Vec<[f32; 3]> = (0..2000)
-        .map(|i| {
-            let level = 0.05 + 0.5 * i as f32 / 2000.0;
-            [1.25 * level, level, 0.7 * level]
-        })
-        .collect();
-    AUTO_WHITE_GRID.with(|g| *g.borrow_mut() = Some((grid, 40)));
-    app.invoke_wb_auto();
-    settle();
-    assert!(!app.get_as_shot());
-    assert!(!remembered());
-    assert_ne!(app.get_temperature(), 7000.0);
-
-    // The Neutral dropper.
-    move_white(&app, 4000.0, 0.01);
-    switch_as_shot(&app, true);
-    assert!(remembered());
-    assert_eq!(
-        white_from_neutral(state.borrow_mut(), &app, [0.3, 0.3, 0.2]),
-        Ok(())
-    );
-    settle();
-    assert!(!app.get_as_shot());
-    assert!(!remembered());
-    assert_ne!(sliders(&app), (false, 4000.0, 0.01));
-
-    // Another frame.
-    move_white(&app, 4000.0, 0.01);
-    switch_as_shot(&app, true);
-    assert!(remembered());
-    app.invoke_select(1);
-    assert!(!remembered());
-    // Back on the first, nothing to give back.
-    app.invoke_select(0);
-    state.borrow_mut().develop.as_shot_white = Some(camera);
-    assert!(app.get_as_shot());
-    switch_as_shot(&app, false);
-    assert_ne!(sliders(&app), (false, 4000.0, 0.01));
-}
-
-/// A picture's As shot is the offset of none, and its switch gives
-/// back the offset it replaced as a raw's gives back a light.
-#[test]
-fn a_pictures_as_shot_off_gives_back_its_offset() {
+fn a_pictures_as_shot_is_undone_to_its_offset() {
     let app = window(1);
     let (state, _worker) = crate::testing::state_for(&app, picture_and_raw());
     a_picture_up(&app, &state);
     settle();
+    assert_eq!(named(&app), "As shot");
     move_white(&app, 20.0, 0.005);
-    switch_as_shot(&app, true);
+    assert_eq!(named(&app), "Custom");
+    pick_white(&app, 1);
     assert_eq!(sliders(&app), (true, 0.0, 0.0));
+    assert_eq!(named(&app), "As shot");
     assert_eq!(
         state.borrow().develop.edit.white_balance,
         WhiteBalance::AsShot
     );
-    switch_as_shot(&app, false);
+    app.invoke_undo();
     assert_eq!(sliders(&app), (false, 20.0, 0.005));
+    assert_eq!(named(&app), "Custom");
     assert_eq!(
-        state.borrow().develop.edit.white_balance,
-        WhiteBalance::offset_of(20.0, 0.005_f32 as f64)
+        crate::panel::color::white_name((false, 5500.0, 0.003), true),
+        "Custom"
     );
 }
 
