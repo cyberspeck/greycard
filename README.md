@@ -4,7 +4,8 @@ Pages about [greycard](https://github.com/jessolmstead/greycard) by a contributo
 
 - `lightroom.html`: greycard for people who know Lightroom
 - `multiple-exposure/`: a proposal, not built yet: a mockup of laying photos over each other, and a guide to the modes ([issue 1149](https://github.com/jessolmstead/greycard/issues/1149))
+- `remove-one-step/`: a proposal, not built yet: a mockup of taking one step out of the history, on one photo or many
 
-**License:** GPL-3.0-or-later, like greycard, whose icons the mockup uses. Most of them are from Lucide (ISC, see `multiple-exposure/ICONS-LICENSE`).
+**License:** GPL-3.0-or-later, like greycard, whose icons the mockups use. Most of them are from Lucide (ISC, see `multiple-exposure/ICONS-LICENSE`).
 
 **Photos**, all public domain or CC0: Getty Museum (busts of Germanicus, 2021.66, and Livia, 74.AA.36), Cleveland Museum of Art (horse, 1952.108), Stephen Rahn (moon), Eadweard Muybridge (cockatoo, 1887), StockSnap (branches, trees, night road), rawpixel (skyline, blossoms).
