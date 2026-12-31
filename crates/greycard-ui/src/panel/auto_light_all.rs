@@ -10,7 +10,7 @@
 //! frame changed meanwhile is left as it is, and a Stop, a deletion, or
 //! another folder needs nothing taken out of the worker's queue.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use greycard_core::stop::Stop;
@@ -41,66 +41,84 @@ struct Run {
     /// The one the worker has.
     sent: Option<Waiting>,
     stop: Stop,
-    count: Count,
+    /// The frames done with, each once however often it was pressed on.
+    ended: HashMap<Frame, End>,
 }
 
 /// A frame as it stood at the press.
 #[derive(Debug, Clone)]
 struct Waiting {
     frame: Frame,
+    /// Its edit, with the ISO's blend an open would seed a raw never
+    /// developed with; its line and the panel take the blend with the
+    /// light, or at the open.
     edit: Edit,
     turn: u8,
     /// The press: its step stands in the session's order there.
     at: Order,
 }
 
-#[derive(Debug, Default)]
-struct Count {
-    /// Those with Auto's light, the ones that had it already among them.
-    set: usize,
-    not_raw: usize,
-    read_only: usize,
-    /// Edited or turned between the press and their answer.
-    changed: usize,
+#[derive(Debug, PartialEq)]
+enum End {
+    /// Auto's light is on it, set now or there already.
+    Set,
+    NotRaw,
+    ReadOnly,
+    /// Edited or turned between the press and its answer.
+    Changed,
     /// No longer listed: deleted, moved, or another folder's now.
-    gone: usize,
-    /// The ones that could not be read or developed, and why.
-    failed: Vec<(String, String)>,
+    Gone,
+    /// It could not be read or developed, and why.
+    Failed(String),
 }
 
-impl Count {
+impl Run {
     /// The raws done with, of the row's total.
     fn done(&self) -> usize {
-        self.set + self.changed + self.gone + self.failed.len()
+        let raw = |e: &&End| !matches!(e, End::NotRaw | End::ReadOnly);
+        self.ended.values().filter(raw).count()
+    }
+
+    fn failed(&self) -> Vec<(String, String)> {
+        let failed = self.ended.iter().filter_map(|(frame, end)| match end {
+            End::Failed(why) => Some((frame.said(), why.clone())),
+            _ => None,
+        });
+        let mut failed: Vec<_> = failed.collect();
+        failed.sort();
+        failed
+    }
+
+    /// Whether the list has any of its files yet, the ones done with
+    /// among them: none where another folder is open.
+    fn listed(&self, st: &State) -> bool {
+        let waiting = self.waiting.iter().chain(&self.sent).map(|w| &w.frame);
+        let ours: HashSet<&std::path::Path> = (waiting.chain(self.ended.keys()))
+            .map(|f| f.path.as_path())
+            .collect();
+        st.files.iter().any(|f| ours.contains(f.as_path()))
     }
 
     fn words(&self) -> String {
+        let count = |end: &End| self.ended.values().filter(|e| *e == end).count();
         // Status line: Auto in the Light section, pressed on several frames
-        let mut said = tr!("Auto set on {n} frame" | "Auto set on {n} frames" % self.set);
+        let mut said = tr!("Auto set on {n} frame" | "Auto set on {n} frames" % count(&End::Set));
         let mut more = |n: usize, words: String| {
             if n > 0 {
                 said.push_str(&words);
             }
         };
+        let n = count(&End::NotRaw);
         // Status line: ends "Auto set on 74 frames", as the next four do
-        more(
-            self.not_raw,
-            tr!(", {n} not raw" | ", {n} not raw" % self.not_raw),
-        );
-        more(
-            self.read_only,
-            tr!(", {n} read-only" | ", {n} read-only" % self.read_only),
-        );
-        more(
-            self.changed,
-            tr!(", {n} changed meanwhile" | ", {n} changed meanwhile" % self.changed),
-        );
-        more(
-            self.gone,
-            tr!(", {n} missing" | ", {n} missing" % self.gone),
-        );
-        let failed = self.failed.len();
-        more(failed, tr!(", {n} failed" | ", {n} failed" % failed));
+        more(n, tr!(", {n} not raw" | ", {n} not raw" % n));
+        let n = count(&End::ReadOnly);
+        more(n, tr!(", {n} read-only" | ", {n} read-only" % n));
+        let n = count(&End::Changed);
+        more(n, tr!(", {n} changed since" | ", {n} changed since" % n));
+        let n = count(&End::Gone);
+        more(n, tr!(", {n} missing" | ", {n} missing" % n));
+        let n = self.failed().len();
+        more(n, tr!(", {n} failed" | ", {n} failed" % n));
         said
     }
 }
@@ -160,53 +178,20 @@ fn begin(st: &mut State, app: &App, worker: &Worker, cells: &[usize]) {
         if (run.sent.iter().chain(&run.waiting)).any(|w| w.frame == frame) {
             continue;
         }
-        if !takes_auto(&frame.path) {
-            run.count.not_raw += 1;
-            continue;
-        }
-        if !crate::rows::is_loaded(st, c) {
-            let why = tr!("its sidecar could not be read");
-            run.count.failed.push((frame.said(), why));
-            continue;
-        }
-        if st.sidecar_at(c).is_some_and(|s| s.read_only()) {
-            tracing::info!("auto light: {} is read-only", frame.said());
-            run.count.read_only += 1;
-            continue;
-        }
-        if on_panel(st, c) {
-            // What the panel owes the history is recorded first, so the
-            // frame is waited on as it is seen.
-            let edit = read_edit(app, &st.develop.edit, st.develop.target);
-            crate::panel::edit::save_edit(st, edit);
-            if viewport::auto_light(st, app, worker) {
-                run.count.set += 1;
-                continue;
+        match look(st, app, worker, c) {
+            Err(end) => {
+                run.ended.insert(frame, end);
+            }
+            Ok((edit, turn)) => {
+                run.ended.remove(&frame);
+                run.waiting.push_back(Waiting {
+                    frame,
+                    edit,
+                    turn,
+                    at,
+                });
             }
         }
-        // As a sync's target: an older build's sidecar brought up to
-        // date, and the blend a first open would seed it with, so an open
-        // of it while it waits changes nothing.
-        crate::panel::browser::migrate_frame(st, c);
-        if crate::rows::wants_seed(st, c)
-            && let Some(p) = crate::panel::sync::probe(st, c)
-        {
-            crate::rows::seed_landed(st, c, greycard_edit::Noise::blend_for_iso(p.iso));
-        }
-        let turn = st.sidecar_at(c).map(|s| s.turn);
-        // None of a frame whose masks wait on its shape (§724).
-        let edit = st.line(c).and_then(|l| l.ready().cloned());
-        let (Some(turn), Some(edit)) = (turn, edit) else {
-            let why = tr!("its shape could not be read");
-            run.count.failed.push((frame.said(), why));
-            continue;
-        };
-        run.waiting.push_back(Waiting {
-            frame,
-            edit,
-            turn,
-            at,
-        });
     }
     if !run.waiting.is_empty() && st.work.jobs.running_of(Kind::AutoLight).is_none() {
         // Jobs list: Auto in the Light section, on several frames
@@ -217,27 +202,92 @@ fn begin(st: &mut State, app: &App, worker: &Worker, cells: &[usize]) {
     next(st, app, worker);
 }
 
+/// Cell `c` as the press finds it: its edit and its turn where it has to
+/// wait for a develop, or its end.
+fn look(st: &mut State, app: &App, worker: &Worker, c: usize) -> Result<(Edit, u8), End> {
+    if !st.path_at(c).is_some_and(|p| takes_auto(p)) {
+        return Err(End::NotRaw);
+    }
+    if !crate::rows::is_loaded(st, c) {
+        return Err(End::Failed(unread_words()));
+    }
+    if st.sidecar_at(c).is_some_and(|s| s.read_only()) {
+        return Err(End::ReadOnly);
+    }
+    if on_panel(st, c) {
+        // What the panel owes the history is recorded first, so the
+        // frame is waited on as it is seen.
+        let edit = read_edit(app, &st.develop.edit, st.develop.target);
+        crate::panel::edit::save_edit(st, edit);
+        if viewport::auto_light(st, app, worker) {
+            return Err(End::Set);
+        }
+    }
+    // As a sync's target: an older build's sidecar brought up to date,
+    // and the blend a first open would seed it with, so an open of it
+    // while it waits changes nothing.
+    crate::panel::browser::migrate_frame(st, c);
+    if crate::rows::wants_seed(st, c)
+        && let Some(p) = crate::panel::sync::probe(st, c)
+    {
+        crate::rows::seed_landed(st, c, greycard_edit::Noise::blend_for_iso(p.iso));
+    }
+    let turn = st.sidecar_at(c).map(|s| s.turn);
+    // None of a frame whose masks wait on its shape (§724).
+    let edit = st.line(c).and_then(|l| l.ready().cloned());
+    let (Some(turn), Some(edit)) = (turn, edit) else {
+        return Err(End::Failed(tr!("its shape could not be read")));
+    };
+    Ok((edit, turn))
+}
+
+fn unread_words() -> String {
+    tr!("its sidecar could not be read")
+}
+
 /// The panel holds cell `c`'s own edit, outside culling.
 fn on_panel(st: &State, c: usize) -> bool {
     st.current == Some(c) && st.culling.cull.is_none() && crate::rows::panel_is_frames(st, c)
 }
 
-/// The cell of a frame that is still listed, its sidecar in memory.
-fn cell(st: &State, frame: &Frame) -> Option<usize> {
-    if crate::panel::queue_view::frozen(st) {
-        return None;
+/// The cell of `w`'s frame and its edit, where the frame stands as it did
+/// at the press, on the panel too, and may be written; its end where it
+/// does not. A list read again since has its sidecar read here.
+fn as_pressed(st: &mut State, app: &App, w: &Waiting) -> Result<(usize, Edit), End> {
+    let c = st.find_cell(&w.frame).ok_or(End::Gone)?;
+    if !crate::rows::load_frame(st, app, c) {
+        return Err(End::Failed(unread_words()));
     }
-    st.find_cell(frame)
-        .filter(|&c| crate::rows::is_loaded(st, c))
+    let now = st.line(c).and_then(|l| l.ready().cloned());
+    let now = now.ok_or(End::Changed)?;
+    let writable = |s: &greycard_edit::Sidecar| s.turn == w.turn && !s.read_only();
+    let panel = || read_edit(app, &st.develop.edit, st.develop.target);
+    if now == w.edit
+        && st.sidecar_at(c).is_some_and(writable)
+        && (!on_panel(st, c) || panel() == now)
+    {
+        Ok((c, now))
+    } else {
+        Err(End::Changed)
+    }
 }
 
-/// Whether cell `c` stands as it did at the press, on the panel too, and
-/// may be written.
-fn as_pressed(st: &State, app: &App, c: usize, w: &Waiting) -> bool {
-    st.sidecar_at(c)
-        .is_some_and(|s| s.turn == w.turn && !s.read_only())
-        && st.line(c).is_some_and(|l| l.ready() == Some(&w.edit))
-        && (!on_panel(st, c) || read_edit(app, &st.develop.edit, st.develop.target) == w.edit)
+/// A list came in: the run ends where none of its frames is listed any
+/// more.
+pub(crate) fn list_opened(st: &mut State, app: &App, worker: &Worker) {
+    let run = st.work.auto_light.run.as_ref();
+    let gone = run.is_some_and(|r| !r.listed(st));
+    if gone && let Some(mut run) = st.work.auto_light.run.take() {
+        // Status line and jobs list: the frames Auto still had waiting
+        // are in no list now, another folder being open
+        let why = tr!("Auto stopped: its frames are no longer listed");
+        run.stop.stop();
+        let left = run.sent.take().into_iter().chain(run.waiting.drain(..));
+        run.ended.extend(left.map(|w| (w.frame, End::Gone)));
+        end(st, app, worker, &run, Some(why));
+        return;
+    }
+    next(st, app, worker);
 }
 
 /// The next frame that still stands as it did sent to the worker, or the
@@ -249,19 +299,11 @@ fn next(st: &mut State, app: &App, worker: &Worker) {
     while run.sent.is_none()
         && let Some(w) = run.waiting.pop_front()
     {
-        match cell(st, &w.frame) {
-            None if !run.waiting.iter().any(|w| cell(st, &w.frame).is_some()) => {
-                run.count.gone += 1 + run.waiting.len();
-                run.waiting.clear();
-                // Status line and jobs list: the frames Auto still had
-                // waiting are in no list now, another folder being open
-                let why = tr!("Auto stopped: its frames are no longer listed");
-                end(st, app, worker, &run, Some(why));
-                return;
+        match as_pressed(st, app, &w) {
+            Err(end) => {
+                run.ended.insert(w.frame, end);
             }
-            None => run.count.gone += 1,
-            Some(c) if !as_pressed(st, app, c, &w) => run.count.changed += 1,
-            Some(_) => {
+            Ok(_) => {
                 worker.send(Job::AutoLight(Box::new(AutoLightJob {
                     run: run.id,
                     frame: w.frame.clone(),
@@ -278,7 +320,7 @@ fn next(st: &mut State, app: &App, worker: &Worker) {
         return;
     }
     if let Some(id) = st.work.jobs.running_of(Kind::AutoLight) {
-        let done = run.count.done();
+        let done = run.done();
         let total = done + 1 + run.waiting.len();
         // Jobs list: Auto on several frames, by frames done
         let line = tr!("{done} of {total}", done = done, total = total);
@@ -293,12 +335,12 @@ fn next(st: &mut State, app: &App, worker: &Worker) {
 fn end(st: &mut State, app: &App, worker: &Worker, run: &Run, stopped: Option<String>) {
     let cut = stopped.is_some();
     let said = match stopped {
-        Some(why) => format!("{why}; {}", run.count.words()),
-        None => run.count.words(),
+        Some(why) => format!("{why}; {}", run.words()),
+        None => run.words(),
     };
     tracing::info!("auto light: {said}");
     if let Some(id) = st.work.jobs.running_of(Kind::AutoLight) {
-        st.work.jobs.keep_failures(id, &run.count.failed);
+        st.work.jobs.keep_failures(id, &run.failed());
         st.work.jobs.finish(id, cut, said.clone());
         st.work.jobs.show(app);
         worker.auto_light_over();
@@ -326,30 +368,28 @@ pub(crate) fn landed(
     frame: &Frame,
     found: Result<LightChanges, NoAutoLight>,
 ) {
-    let Some(mut run) = (st.work.auto_light.run).take_if(|r| r.id == id) else {
+    let Some(run) = (st.work.auto_light.run.as_mut()).filter(|r| r.id == id) else {
         return;
     };
     let Some(w) = run.sent.take_if(|w| w.frame == *frame) else {
-        st.work.auto_light.run = Some(run);
         return;
     };
-    match (found, cell(st, &w.frame)) {
-        (_, None) => run.count.gone += 1,
-        (Ok(set), Some(c)) if as_pressed(st, app, c, &w) => {
-            Order::during(w.at, || put(st, app, worker, c, w.edit, &set));
-            run.count.set += 1;
+    let end = match (as_pressed(st, app, &w), found) {
+        (Err(end), _) => end,
+        (Ok((c, edit)), Ok(set)) => {
+            Order::during(w.at, || put(st, app, worker, c, edit, &set));
+            End::Set
         }
-        (Ok(_), Some(_)) => run.count.changed += 1,
-        (Err(NoAutoLight::NotRaw), _) => run.count.not_raw += 1,
-        (Err(NoAutoLight::Stopped), _) => {
-            debug_assert!(false, "a run stopped takes no answers");
-        }
-        (Err(NoAutoLight::Failed(why)), _) => {
+        (Ok(_), Err(NoAutoLight::NotRaw)) => End::NotRaw,
+        (Ok(_), Err(NoAutoLight::Stopped)) => End::Failed("stopped".into()),
+        (Ok(_), Err(NoAutoLight::Failed(why))) => {
             tracing::warn!("auto light: {}: {why}", file_name(&w.frame.path));
-            run.count.failed.push((w.frame.said(), why));
+            End::Failed(why)
         }
+    };
+    if let Some(run) = st.work.auto_light.run.as_mut() {
+        run.ended.insert(w.frame, end);
     }
-    st.work.auto_light.run = Some(run);
     next(st, app, worker);
 }
 
@@ -357,13 +397,13 @@ pub(crate) fn landed(
 /// its sidecar written, through the panel where the frame is on it.
 /// Nothing where the light is Auto's already.
 fn put(st: &mut State, app: &App, worker: &Worker, c: usize, edit: Edit, set: &LightChanges) {
-    if on_panel(st, c) {
-        viewport::take_auto_light(st, app, worker, c, edit, set);
-        return;
-    }
     let mut auto = edit.clone();
     auto.light = set.applied(&edit.light);
     if auto == edit {
+        return;
+    }
+    if on_panel(st, c) {
+        viewport::take_auto_light(st, app, worker, c, edit, set);
         return;
     }
     if let Some(mut line) = st.line_mut(c) {

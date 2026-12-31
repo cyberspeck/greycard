@@ -128,6 +128,13 @@ fn a_picture_is_left_alone_and_a_raw_beside_it_is_not() {
     b.answer(1.0);
     assert_eq!([0, 1, 2].map(|c| b.autos(c)), [0, 1, 1]);
     assert_eq!(b.status(), "Auto set on 2 frames, 1 not raw");
+    // Pressed twice, each frame is counted once.
+    b.press();
+    b.answer(0.5);
+    b.press();
+    b.answer(0.5);
+    b.answer(0.5);
+    assert_eq!(b.status(), "Auto set on 2 frames, 1 not raw");
     b.pick(vec![0]);
     assert!(!b.app.get_set_has_raw());
 }
@@ -158,7 +165,7 @@ fn a_frame_changed_turned_or_gone_meanwhile_is_left() {
     assert_eq!((b.line(1).0, b.line(3).0), (0.25, 0.75));
     assert_eq!(
         b.status(),
-        "Auto set on 1 frame, 4 changed meanwhile, 1 missing"
+        "Auto set on 1 frame, 4 changed since, 1 missing"
     );
 }
 
@@ -172,7 +179,7 @@ fn a_slider_moved_on_the_open_frame_and_not_yet_saved_is_a_change() {
     assert_eq!(b.app.get_exposure(), 0.4);
     assert_eq!(b.autos(0), 0);
     b.answer(1.0);
-    assert_eq!(b.status(), "Auto set on 1 frame, 1 changed meanwhile");
+    assert_eq!(b.status(), "Auto set on 1 frame, 1 changed since");
 }
 
 #[test]
@@ -280,22 +287,6 @@ fn a_press_while_it_runs_adds_only_the_frames_not_waiting() {
 }
 
 #[test]
-fn another_folder_ends_the_run() {
-    let b = Batch::of(folder(3));
-    b.press();
-    b.answer(1.0);
-    for f in &mut b.state.borrow_mut().files {
-        *f = PathBuf::from("/elsewhere").join(f.file_name().unwrap());
-    }
-    b.answer(1.0);
-    assert!(b.sent().is_none());
-    assert_eq!(
-        b.status(),
-        "Auto stopped: its frames are no longer listed; Auto set on 1 frame, 2 missing"
-    );
-}
-
-#[test]
 fn a_frame_that_cannot_be_read_is_counted_and_the_next_goes_on() {
     let b = Batch::of(folder(2));
     b.press();
@@ -319,6 +310,15 @@ fn the_outcome_reaches_the_run() {
     assert_eq!(b.autos(0), 1);
 }
 
+#[test]
+fn the_last_frame_waiting_deleted_ends_the_run_as_any() {
+    let b = Batch::of(folder(2));
+    b.press();
+    b.state.borrow_mut().files[1] = "/nowhere/else.CR3".into();
+    b.answer(1.0);
+    assert_eq!(b.status(), "Auto set on 1 frame, 1 missing");
+}
+
 /// Files of a scratch folder with nothing in them, as a folder open.
 fn on_disk(what: &str, n: usize) -> (crate::testing::Scratch, Vec<PathBuf>) {
     let dir = crate::testing::scratch_dir(what);
@@ -327,6 +327,27 @@ fn on_disk(what: &str, n: usize) -> (crate::testing::Scratch, Vec<PathBuf>) {
         std::fs::write(f, b"").unwrap();
     }
     (dir, files)
+}
+
+#[test]
+fn another_list_ends_the_run_at_once() {
+    let (_dir, files) = on_disk("auto-closed", 3);
+    let b = Batch::of(files);
+    b.press();
+    b.answer(1.0);
+    let stop = {
+        let st = b.state.borrow();
+        st.work.auto_light.run.as_ref().unwrap().stop.clone()
+    };
+    crate::roots::open_nothing(&b.state, &b.app, &b.worker);
+    assert!(stop.is_stopped(), "the one in hand told");
+    assert!(b.sent().is_none());
+    let rows = b.state.borrow().work.jobs.running_of(Kind::AutoLight);
+    assert!(rows.is_none());
+    assert_eq!(
+        b.status(),
+        "Auto stopped: its frames are no longer listed; Auto set on 1 frame, 2 missing"
+    );
 }
 
 /// The steps stand at the press, before what the user did after it.
