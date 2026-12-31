@@ -260,7 +260,8 @@ fn as_pressed(st: &mut State, app: &App, w: &Waiting) -> Result<(usize, Edit), E
     }
     let unseeded = crate::rows::wants_seed(st, c);
     let seeded = |mut edit: Edit| {
-        if unseeded {
+        // Any other value is the user's, on the panel and not yet saved.
+        if unseeded && edit.noise.learned_strength == Edit::default().noise.learned_strength {
             edit.noise.learned_strength = w.edit.noise.learned_strength;
         }
         edit

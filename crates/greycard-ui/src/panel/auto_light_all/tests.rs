@@ -182,6 +182,35 @@ fn a_slider_moved_on_the_open_frame_and_not_yet_saved_is_a_change() {
     assert_eq!(b.status(), "Auto set on 1 frame, 1 changed since");
 }
 
+/// On a raw never developed too, whose line still waits for the ISO's
+/// blend: a Denoise strength moved is the user's, at any ISO.
+#[test]
+fn a_denoise_strength_moved_on_a_fresh_raw_is_a_change() {
+    for iso in [None, Some(200), Some(6400)] {
+        let dir = crate::testing::scratch_dir(&format!("auto-strength-{iso:?}"));
+        let files: Vec<_> = (0..2).map(|i| dir.join(format!("{i}.dng"))).collect();
+        for f in &files {
+            let scene = |x: usize, y: usize| crate::testing::textured(x, y, 48);
+            let mut dng = crate::testing::LinearDng::of("Greycard", "Test Body", &scene);
+            dng.iso = iso;
+            dng.write(f, 48, 32);
+        }
+        let b = Batch::of(files);
+        b.press();
+        assert_eq!(b.sent_cell(), Some(0));
+        let blend = greycard_edit::Noise::blend_for_iso(iso.map(u32::from));
+        let sent = |st: &State| st.work.auto_light.run.as_ref()?.sent.clone();
+        let sent = sent(&b.state.borrow()).unwrap().edit;
+        assert_eq!(sent.noise.learned_strength, blend, "{iso:?}");
+        b.app.set_denoise_learned_strength(0.6);
+        b.answer(1.0);
+        assert_eq!(b.app.get_denoise_learned_strength(), 0.6, "{iso:?}");
+        assert_eq!(b.autos(0), 0, "{iso:?}");
+        b.answer(1.0);
+        assert_eq!(b.status(), "Auto set on 1 frame, 1 changed since");
+    }
+}
+
 #[test]
 fn a_frame_opened_meanwhile_takes_its_light_through_the_panel() {
     let b = Batch::of(folder(3));
