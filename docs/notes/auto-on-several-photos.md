@@ -36,6 +36,21 @@ difference leaves the frame alone and counts it. All steps carry the
 time of the press, so Ctrl+Z over the session takes them in the order
 the user worked in.
 
+What the engine adds to an edit is not a user's change: the denoise
+blend from the ISO, which a raw's first open seeds, and the source it
+picks for a repair. The press does not write the blend. The frame takes
+it with its light, or at its open if that comes first, in its line and
+on the panel together. To know the ISO, the press reads the metadata
+of raws never developed on the window's thread, as Sync does.
+
+The export queue's view shows other files, and none of them may be
+edited there. The run waits until the view is left, and the frame in
+hand is then developed again. Another folder ends the run at once,
+and the status line says so. A single deleted frame counts as missing.
+
+A frame short of the card's memory is tried once more after the
+worker's models gave the card back, as an export's frame is.
+
 An open or an edit goes ahead of the next frame. It does not cut
 short the develop in hand, as it does not cut short an export's, so
 an open can wait for one frame.
@@ -43,7 +58,8 @@ an open can wait for one frame.
 ## What is left alone
 
 JPEGs and other pictures, read-only sidecars, frames changed or
-turned meanwhile, frames no longer listed, and frames that cannot be
-read are left as they are, and the status line counts each kind. A
+turned since the press, frames no longer listed, and frames that cannot be
+read are left as they are. The status line counts each frame once, by
+its kind, however often it was pressed on. A
 frame whose light is Auto's already counts as set and gets no step.
 Quitting drops the frames still waiting; nothing resumes them.
