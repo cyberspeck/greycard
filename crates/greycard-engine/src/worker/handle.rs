@@ -1029,6 +1029,14 @@ impl Worker {
         cv.notify_one();
     }
 
+    /// The lens profiles read from now on.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn lenses_by_test(&self, db: greycard_lens::Database) {
+        let (lock, cv) = &*self.queue;
+        lock.lock().expect("worker queue").lenses = Some((Arc::new(db), "a test's".into()));
+        cv.notify_one();
+    }
+
     /// The learned denoiser the neighbors' prefetches ask from now on.
     #[cfg(test)]
     pub(super) fn denoises_by_test(&self, learned: Box<dyn super::DenoisesByTest>) {

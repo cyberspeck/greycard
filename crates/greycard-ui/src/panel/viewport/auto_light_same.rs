@@ -12,7 +12,7 @@ use greycard_core::stop::Stop;
 use greycard_edit::retouch::Patch;
 use greycard_edit::{Edit, Light};
 
-use crate::testing::{heard_worker, settle, window};
+use crate::testing::{LinearDng, heard_worker, settle, window};
 use crate::versions::Key;
 use crate::worker::{AutoLightJob, DepthReport, Developed, Job, Outcome, Worker};
 use crate::{App, Shared, WORKER};
@@ -59,20 +59,30 @@ impl Drop for Bench {
     }
 }
 
+/// How a test's file is written.
+type Write<'a> = &'a dyn Fn(&std::path::Path);
+
+fn plain(path: &std::path::Path) {
+    // Wide enough that Auto reads one pixel in two.
+    crate::testing::linear_dng(path, SIZE.0, SIZE.1, "Greycard", "Test Body");
+}
+
+const SIZE: (usize, usize) = (1100, 700);
+
 impl Bench {
     /// The engine's ops on `gpu`'s device where `on_gpu`; the picture is
     /// drawn from it either way.
-    fn new(what: &str, gpu: &greycard_gpu::Context, on_gpu: bool) -> Self {
+    fn new(what: &str, gpu: &greycard_gpu::Context, on_gpu: bool, write: Write) -> Self {
         let dir = crate::testing::scratch_dir(what);
         let files: Vec<_> = ["a", "b"].map(|n| dir.join(format!("{n}.dng"))).to_vec();
-        // Wide enough that Auto reads one pixel in two.
-        crate::testing::linear_dng(&files[0], 1100, 700, "Greycard", "Test Body");
+        write(&files[0]);
         std::fs::copy(&files[0], &files[1]).unwrap();
         let app = window(files.len());
         let (worker, heard) = heard_worker();
         worker.models_by_test(greycard_ai::Store::at(dir.join("models")));
         worker.fill_by_test(0.5);
         worker.depth_by_test(depth);
+        worker.lenses_by_test(profiles());
         if on_gpu {
             worker.set_gpu(gpu.device(), gpu.queue());
         }
@@ -108,6 +118,17 @@ impl Bench {
         }
         self.app.invoke_select(0);
         settle(&self.app);
+        self.finished();
+        let steps = self.state.borrow().sidecars[0].history.len();
+        self.app.invoke_light_auto();
+        settle(&self.app);
+        let st = self.state.borrow();
+        assert_eq!(st.sidecars[0].history.len(), steps + 1, "Auto set a light");
+        st.sidecars[0].current().light
+    }
+
+    /// The open frame's develop waited on until it is finished.
+    fn finished(&self) {
         let until = Instant::now() + WAIT;
         loop {
             let said = self.hear(until);
@@ -129,19 +150,44 @@ impl Bench {
                 }
                 _ => false,
             };
-            crate::panel::deliver::deliver(&self.app, said);
-            settle(&self.app);
-            crate::panel::startup::land_pending(&mut self.state.borrow_mut(), &self.app);
+            self.deliver(said);
             if finished {
                 break;
             }
         }
-        let steps = self.state.borrow().sidecars[0].history.len();
-        self.app.invoke_light_auto();
+    }
+
+    fn deliver(&self, said: Outcome) {
+        crate::panel::deliver::deliver(&self.app, said);
         settle(&self.app);
+        crate::panel::startup::land_pending(&mut self.state.borrow_mut(), &self.app);
+    }
+
+    /// The button with both frames selected.
+    fn press_both(&self) {
+        self.state.borrow_mut().views.picked = vec![0, 1];
+        self.app.invoke_light_auto();
+        crate::rows::land_pending(&self.state, &self.app, &self.worker);
+    }
+
+    /// The row of the run under way.
+    fn row(&self) -> Option<i32> {
         let st = self.state.borrow();
-        assert_eq!(st.sidecars[0].history.len(), steps + 1, "Auto set a light");
-        st.sidecars[0].current().light
+        st.work.jobs.running_of(crate::jobs::Kind::AutoLight)
+    }
+
+    fn run_over(&self) {
+        let until = Instant::now() + WAIT;
+        while self.row().is_some() {
+            self.deliver(self.hear(until));
+        }
+    }
+
+    fn edit(&self, c: usize) -> (Edit, Option<String>) {
+        let st = self.state.borrow();
+        let line = st.line(c).unwrap();
+        let label = line.current_label().map(String::from);
+        (line.current().clone(), label)
     }
 
     /// The light the worker reads for the frame never opened.
@@ -173,35 +219,65 @@ fn apart(a: &Light, b: &Light) -> f32 {
     (0..5).map(|i| (a[i] - b[i]).abs()).fold(0.0, f32::max)
 }
 
+/// A lens that darkens the corners by a lot.
+fn profiles() -> greycard_lens::Database {
+    let mut db = greycard_lens::Database::default();
+    db.read_xml(
+        r#"<lensdatabase version="2"><camera><maker>Greycard</maker><model>Test Body</model>
+        <mount>Test</mount><cropfactor>1</cropfactor></camera>
+        <lens><maker>Greycard</maker><model>Greycard 50mm f/2</model><mount>Test</mount>
+        <cropfactor>1</cropfactor><calibration>
+        <distortion model="poly3" focal="50" k1="0.05"/>
+        <vignetting model="pa" focal="50" aperture="2" distance="10" k1="-0.6" k2="0.05" k3="0"/>
+        </calibration></lens></lensdatabase>"#,
+    )
+    .unwrap();
+    db
+}
+
 /// `edit` read both ways at `turn`, on the CPU and on the GPU: the same
 /// light, the button's from each.
-fn the_same(what: &str, edit: &Edit, turn: u8) -> [Light; 2] {
+fn the_same_of(what: &str, write: Write, edit: &Edit, turn: u8) -> [Light; 2] {
     let gpu = greycard_gpu::Context::own().expect("a device to draw on");
     [false, true].map(|on_gpu| {
-        let bench = Bench::new(&format!("auto-same-{what}-{on_gpu}"), &gpu, on_gpu);
+        let what = format!("auto-same-{what}-{turn}-{on_gpu}");
+        let bench = Bench::new(&what, &gpu, on_gpu, write);
         let button = bench.button(edit, turn);
         let job = bench.job(edit, turn);
         assert!(
             apart(&button, &job) <= APART,
-            "{what}, on the GPU {on_gpu}: {button:?} and {job:?}"
+            "{what}: {button:?} and {job:?}"
         );
         button
     })
 }
 
-/// What the edit has beside `plain`'s moves Auto's light, so a job that
-/// left it out would be seen.
-fn matters(what: &str, edit: &Edit) {
-    let plain = the_same(&format!("{what}-plain"), &Edit::default(), 0);
-    let with = the_same(what, edit, 0);
-    for (plain, with) in plain.iter().zip(&with) {
-        assert!(apart(plain, with) > APART, "{plain:?} and {with:?}");
+fn the_same(what: &str, edit: &Edit, turn: u8) -> [Light; 2] {
+    the_same_of(what, &plain, edit, turn)
+}
+
+/// The two read other lights, so a job that left out what is between
+/// them would be seen.
+fn matters(a: [Light; 2], b: [Light; 2]) {
+    for (a, b) in a.iter().zip(&b) {
+        assert!(apart(a, b) > 2.0 * APART, "{a:?} and {b:?}");
     }
 }
 
+/// Columns by turns light and dark: of one in two, Auto reads the light
+/// ones or the dark ones by the turn.
 #[test]
 fn the_jobs_light_is_the_buttons_turned() {
-    the_same("turned", &Edit::default(), 1);
+    let stripes = |x: usize, _: usize| if x.is_multiple_of(2) { 0.3 } else { 0.03 };
+    let write = |path: &std::path::Path| {
+        LinearDng::of("Greycard", "Test Body", &stripes).write(path, SIZE.0, SIZE.1);
+    };
+    let edit = Edit::default();
+    matters(
+        the_same_of("stripes", &write, &edit, 0),
+        the_same_of("stripes", &write, &edit, 2),
+    );
+    the_same("turned", &edit, 1);
 }
 
 #[test]
@@ -229,15 +305,107 @@ fn the_jobs_light_is_the_buttons_with_a_fill() {
         radius: 0.2,
         ..Patch::default()
     }];
-    matters("fill", &edit);
+    matters(
+        the_same("fill-plain", &Edit::default(), 0),
+        the_same("fill", &edit, 0),
+    );
 }
 
+/// Points of light, which a deep blur spreads.
 #[test]
 fn the_jobs_light_is_the_buttons_with_lens_blur() {
+    let points = |x: usize, y: usize| if x % 16 < 4 && y % 16 < 4 { 0.8 } else { 0.02 };
+    let write = |path: &std::path::Path| {
+        LinearDng::of("Greycard", "Test Body", &points).write(path, SIZE.0, SIZE.1);
+    };
     let mut edit = Edit::default();
     edit.lens_blur.enabled = true;
     edit.lens_blur.amount = 1.0;
     edit.lens_blur.focus = Some(1.0);
     edit.lens_blur.range = 0.0;
-    matters("blur", &edit);
+    matters(
+        the_same_of("points", &write, &Edit::default(), 0),
+        the_same_of("blur", &write, &edit, 0),
+    );
+}
+
+#[test]
+fn the_jobs_light_is_the_buttons_with_a_crop_and_a_lens_profile() {
+    let scene = |x: usize, y: usize| crate::testing::textured(x, y, SIZE.0);
+    let write = |path: &std::path::Path| {
+        let mut dng = LinearDng::of("Greycard", "Test Body", &scene);
+        dng.lens = Some("Greycard 50mm f/2");
+        dng.write(path, SIZE.0, SIZE.1);
+    };
+    let mut edit = Edit::default();
+    edit.geometry.angle = 5.0;
+    edit.geometry.crop = Some(greycard_edit::geometry::Crop {
+        x: 0.5,
+        y: 0.1,
+        w: 0.4,
+        h: 0.4,
+    });
+    let mut off = edit.clone();
+    off.lens.profile = false;
+    edit.lens.enabled = true;
+    edit.lens.profile = true;
+    edit.lens.vignetting = true;
+    matters(
+        the_same_of("no-profile", &write, &off, 0),
+        the_same_of("profile", &write, &edit, 0),
+    );
+}
+
+/// A merge of ours holds lights over white, which its headroom says.
+#[test]
+fn the_jobs_light_is_the_buttons_on_an_hdr_merge() {
+    // Lights far over the clip of one frame, in a dark scene.
+    let scene = |x: usize, y: usize| match crate::testing::textured(x, y, SIZE.0) {
+        v if v > 0.3 => 8.0 * v,
+        v => 0.3 * v,
+    };
+    let write = |path: &std::path::Path| {
+        let mut dng = LinearDng::of("Greycard", "Test Body", &scene);
+        dng.merged = Some(8.0);
+        dng.write(path, SIZE.0, SIZE.1);
+    };
+    let [job, _] = the_same_of("merge", &write, &Edit::default(), 0);
+    assert!(job.exposure.abs() < 2.0, "not at the slider's end: {job:?}");
+}
+
+/// The row's Stop reaches the develop in hand on the worker.
+#[test]
+fn a_stop_ends_the_develop_in_hand() {
+    use std::sync::Mutex;
+    use std::sync::mpsc::Sender;
+    static HELD: Mutex<Option<(Sender<()>, Receiver<()>)>> = Mutex::new(None);
+    fn held(rgb: &greycard_ai::Rgb8) -> greycard_ai::depth::Raw {
+        let (at, go) = HELD.lock().unwrap().take().expect("one depth");
+        at.send(()).unwrap();
+        go.recv_timeout(WAIT).expect("let go");
+        depth(rgb)
+    }
+    let gpu = greycard_gpu::Context::own().expect("a device to draw on");
+    let bench = Bench::new("auto-stop", &gpu, false, &plain);
+    bench.app.invoke_select(0);
+    settle(&bench.app);
+    bench.finished();
+    let mut edit = Edit::default();
+    edit.lens_blur.enabled = true;
+    bench.state.borrow_mut().sidecars[1].record(edit);
+    let (at, reached) = std::sync::mpsc::channel();
+    let (go, wait) = std::sync::mpsc::channel();
+    *HELD.lock().unwrap() = Some((at, wait));
+    bench.worker.depth_by_test(held);
+    bench.press_both();
+    reached.recv_timeout(WAIT).expect("the depth asked for");
+    bench.app.invoke_job_stopped(bench.row().expect("its row"));
+    go.send(()).unwrap();
+    let until = Instant::now() + WAIT;
+    let found = loop {
+        if let Outcome::AutoLight { found, .. } = bench.hear(until) {
+            break found;
+        }
+    };
+    assert_eq!(found, Err(crate::worker::NoAutoLight::Stopped));
 }

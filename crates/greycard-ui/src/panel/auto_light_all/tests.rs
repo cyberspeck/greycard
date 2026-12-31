@@ -318,3 +318,49 @@ fn the_outcome_reaches_the_run() {
     crate::WORKER.with(|w| *w.borrow_mut() = None);
     assert_eq!(b.autos(0), 1);
 }
+
+/// Files of a scratch folder with nothing in them, as a folder open.
+fn on_disk(what: &str, n: usize) -> (crate::testing::Scratch, Vec<PathBuf>) {
+    let dir = crate::testing::scratch_dir(what);
+    let files: Vec<PathBuf> = (0..n).map(|i| dir.join(format!("{i}.CR3"))).collect();
+    for f in &files {
+        std::fs::write(f, b"").unwrap();
+    }
+    (dir, files)
+}
+
+/// The steps stand at the press, before what the user did after it.
+#[test]
+fn a_step_stands_at_the_press_in_the_sessions_order() {
+    let b = Batch::of(folder(2));
+    b.press();
+    let after = Order::act();
+    b.answer(0.5);
+    b.answer(1.0);
+    let st = b.state.borrow();
+    for c in [0, 1] {
+        assert!(st.line(c).unwrap().current_order.tick() < after.tick());
+    }
+}
+
+#[test]
+fn the_light_of_a_frame_not_open_is_written() {
+    let (_dir, files) = on_disk("auto-written", 2);
+    let b = Batch::of(files.clone());
+    {
+        let mut st = b.state.borrow_mut();
+        st.window.write_sidecars = true;
+        st.window.placement = greycard_edit::Placement::Beside;
+    }
+    b.press();
+    b.answer(0.5);
+    b.answer(1.0);
+    let sidecar = greycard_edit::Sidecar::path_for(&files[1]);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !sidecar.exists() {
+        assert!(std::time::Instant::now() < until, "written");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let said = std::fs::read_to_string(&sidecar).unwrap();
+    assert!(said.contains(AUTO_LIGHT), "{said}");
+}

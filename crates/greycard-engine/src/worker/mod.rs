@@ -20,6 +20,8 @@ use greycard_library::thumbs::{Tag, Thumb, Thumbs};
 mod ahead;
 #[cfg(test)]
 mod ahead_tests;
+#[cfg(test)]
+mod auto_light_tests;
 mod base;
 mod decode;
 mod depth;
