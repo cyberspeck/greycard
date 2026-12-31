@@ -1474,47 +1474,80 @@ pub(super) fn run(
                     shelf.let_go_rested(b);
                 }
                 let lent = Arc::new(Mutex::new(shelf.take()));
-                let held = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let other = set_ai.get_or_insert_with(|| fresh_ai(&test_store));
-                    #[cfg(any(test, feature = "testing"))]
-                    {
-                        other.fill_by_test = other.fill_by_test.or(ai.fill_by_test);
-                        other.depth_by_test = other.depth_by_test.or(ai.depth_by_test);
-                    }
-                    let stop = job.stop.clone();
-                    other.set_patience(Some(crate::ai::Patience {
-                        tries: crate::ai::PATIENT_TRIES,
-                        wait: crate::ai::PATIENT_WAIT,
-                        canceled: Arc::new(move || stop.is_stopped()),
+                // Short after its tries, tried once more with the card
+                // given back, as an export's frame is.
+                let mut tried_again = false;
+                let held = loop {
+                    let held = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let other = set_ai.get_or_insert_with(|| fresh_ai(&test_store));
+                        #[cfg(any(test, feature = "testing"))]
+                        {
+                            other.fill_by_test = other.fill_by_test.or(ai.fill_by_test);
+                            other.depth_by_test = other.depth_by_test.or(ai.depth_by_test);
+                        }
+                        #[cfg(test)]
+                        if let Some(free) = ai.free_memory_by_test {
+                            other.free_memory_by_test = Some(free);
+                            other.set_providers_by_test(vec![
+                                greycard_ai::Provider::WebGpu,
+                                greycard_ai::Provider::Cpu,
+                            ]);
+                        }
+                        let stop = job.stop.clone();
+                        other.set_patience(Some(crate::ai::Patience {
+                            tries: crate::ai::PATIENT_TRIES,
+                            // A test's frame asks again at once.
+                            wait: if cfg!(test) {
+                                std::time::Duration::ZERO
+                            } else {
+                                crate::ai::PATIENT_WAIT
+                            },
+                            canceled: Arc::new(move || stop.is_stopped()),
+                        }));
+                        // A removal at 1024 falls to 512 only then.
+                        other.set_fill_fallback(tried_again);
+                        other.set_card_release(gpu.as_ref().map(card_release));
+                        let let_go = unified::shelf_let_go(&lent, opened_path.clone());
+                        other.set_shelf_let_go(Some(let_go));
+                        auto_light_other(
+                            &job,
+                            other,
+                            (
+                                std::iter::once(&mut ai)
+                                    .chain(masks_ai.as_mut())
+                                    .chain(people_ai.as_mut())
+                                    .collect(),
+                                unified::open_bytes(base.as_ref(), gpu.as_ref()),
+                            ),
+                            cache.as_ref(),
+                            lenses.as_deref(),
+                            &mut gpu,
+                            &deliver,
+                        )
                     }));
-                    // Short of the card a removal is made smaller, as
-                    // an export's frame tried again is.
-                    other.set_fill_fallback(true);
-                    other.set_card_release(gpu.as_ref().map(card_release));
-                    other.set_shelf_let_go(Some(unified::shelf_let_go(&lent, opened_path.clone())));
-                    let found = auto_light_other(
-                        &job,
-                        other,
-                        (
-                            std::iter::once(&mut ai)
-                                .chain(masks_ai.as_mut())
-                                .chain(people_ai.as_mut())
-                                .collect(),
-                            unified::open_bytes(base.as_ref(), gpu.as_ref()),
-                        ),
-                        cache.as_ref(),
-                        lenses.as_deref(),
-                        &mut gpu,
-                        &deliver,
-                    );
+                    if !tried_again
+                        && matches!(held, Ok(Err(NoAutoLight::Failed(_))))
+                        && set_ai.as_ref().is_some_and(Ai::short_failed)
+                    {
+                        let others = [&mut people_ai, &mut set_ai, &mut masks_ai];
+                        let gave = give_back(&mut ai, others, true, lock);
+                        let large = set_ai.as_mut().is_some_and(Ai::card_given_back);
+                        if gave || large {
+                            tried_again = true;
+                            tracing::info!("the card given back; the frame tried again");
+                            continue;
+                        }
+                    }
+                    break held;
+                };
+                if let Some(other) = set_ai.as_mut() {
                     other.set_patience(None);
                     other.set_fill_fallback(false);
                     other.set_card_release(None);
                     other.set_shelf_let_go(None);
                     // Said to nobody: the picture is not kept.
                     other.take_stepped_down();
-                    found
-                }));
+                }
                 shelf = unified::take_lent(&lent);
                 let found = held.unwrap_or_else(|payload| {
                     let why = panic_message(payload.as_ref());

@@ -37,6 +37,24 @@ fn job(run: u64, path: &std::path::Path, edit: &Edit) -> Job {
     }))
 }
 
+/// Short of the card for its removals, the frame is tried once more with
+/// the card given back across the worker's models, as an export's is.
+#[test]
+fn a_frame_short_of_the_card_is_tried_again_with_it_given_back() {
+    const GIB: u64 = 1 << 30;
+    for (elsewhere, lands) in [(8 * GIB, true), (1, false)] {
+        let (worker, dir, path, rx) = bench("auto-short");
+        worker.fill_by_test(0.9);
+        worker.free_by_test(GIB, 0, elsewhere);
+        worker.send(job(1, &path, &super::tests::three_removes()));
+        let (_, found) = rx.recv_timeout(WAIT).expect("an answer");
+        assert_eq!(found.is_ok(), lands, "{found:?}");
+        assert_eq!(worker.gave_back_by_test(), 1, "once");
+        worker.stop();
+        crate::testing::remove_dir_retry(&dir);
+    }
+}
+
 /// A panic in a frame's develop is that frame's answer, and the next is
 /// read as ever.
 #[test]
