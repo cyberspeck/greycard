@@ -223,21 +223,19 @@ fn look(st: &mut State, app: &App, worker: &Worker, c: usize) -> Result<(Edit, u
             return Err(End::Set);
         }
     }
-    // As a sync's target: an older build's sidecar brought up to date,
-    // and the blend a first open would seed it with, so an open of it
-    // while it waits changes nothing.
+    // As a sync's target: an older build's sidecar brought up to date.
     crate::panel::browser::migrate_frame(st, c);
-    if crate::rows::wants_seed(st, c)
-        && let Some(p) = crate::panel::sync::probe(st, c)
-    {
-        crate::rows::seed_landed(st, c, greycard_edit::Noise::blend_for_iso(p.iso));
-    }
     let turn = st.sidecar_at(c).map(|s| s.turn);
     // None of a frame whose masks wait on its shape (§724).
     let edit = st.line(c).and_then(|l| l.ready().cloned());
-    let (Some(turn), Some(edit)) = (turn, edit) else {
+    let (Some(turn), Some(mut edit)) = (turn, edit) else {
         return Err(End::Failed(tr!("its shape could not be read")));
     };
+    if crate::rows::wants_seed(st, c)
+        && let Some(p) = crate::panel::sync::probe(st, c)
+    {
+        edit.noise.learned_strength = greycard_edit::Noise::blend_for_iso(p.iso);
+    }
     Ok((edit, turn))
 }
 
@@ -252,17 +250,28 @@ fn on_panel(st: &State, c: usize) -> bool {
 
 /// The cell of `w`'s frame and its edit, where the frame stands as it did
 /// at the press, on the panel too, and may be written; its end where it
-/// does not. A list read again since has its sidecar read here.
+/// does not. A list read again since has its sidecar read here. What the
+/// engine adds to an edit is no change of it: the ISO's blend, and the
+/// sources it chose for repairs, which the edit given back has.
 fn as_pressed(st: &mut State, app: &App, w: &Waiting) -> Result<(usize, Edit), End> {
     let c = st.find_cell(&w.frame).ok_or(End::Gone)?;
     if !crate::rows::load_frame(st, app, c) {
         return Err(End::Failed(unread_words()));
     }
+    let unseeded = crate::rows::wants_seed(st, c);
+    let seeded = |mut edit: Edit| {
+        if unseeded {
+            edit.noise.learned_strength = w.edit.noise.learned_strength;
+        }
+        edit
+    };
     let now = st.line(c).and_then(|l| l.ready().cloned());
-    let now = now.ok_or(End::Changed)?;
+    let now = seeded(now.ok_or(End::Changed)?);
+    let mut pressed = w.edit.clone();
+    pressed.retouch.take_sources(&now.retouch.patches);
     let writable = |s: &greycard_edit::Sidecar| s.turn == w.turn && !s.read_only();
-    let panel = || read_edit(app, &st.develop.edit, st.develop.target);
-    if now == w.edit
+    let panel = || seeded(read_edit(app, &st.develop.edit, st.develop.target));
+    if now == pressed
         && st.sidecar_at(c).is_some_and(writable)
         && (!on_panel(st, c) || panel() == now)
     {
@@ -297,13 +306,14 @@ fn next(st: &mut State, app: &App, worker: &Worker) {
         return;
     };
     while run.sent.is_none()
-        && let Some(w) = run.waiting.pop_front()
+        && let Some(mut w) = run.waiting.pop_front()
     {
         match as_pressed(st, app, &w) {
             Err(end) => {
                 run.ended.insert(w.frame, end);
             }
-            Ok(_) => {
+            Ok((_, edit)) => {
+                w.edit = edit;
                 worker.send(Job::AutoLight(Box::new(AutoLightJob {
                     run: run.id,
                     frame: w.frame.clone(),
@@ -402,7 +412,12 @@ fn put(st: &mut State, app: &App, worker: &Worker, c: usize, edit: Edit, set: &L
     if auto == edit {
         return;
     }
+    let blend = edit.noise.learned_strength;
+    let seeded = crate::rows::seed_landed(st, c, blend);
     if on_panel(st, c) {
+        if seeded {
+            crate::panel::edit::blend_landed(st, app, blend);
+        }
         viewport::take_auto_light(st, app, worker, c, edit, set);
         return;
     }

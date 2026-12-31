@@ -373,6 +373,50 @@ fn the_jobs_light_is_the_buttons_on_an_hdr_merge() {
     assert!(job.exposure.abs() < 2.0, "not at the slider's end: {job:?}");
 }
 
+fn at_iso_200(path: &std::path::Path) {
+    let scene = |x: usize, y: usize| crate::testing::textured(x, y, SIZE.0);
+    let mut dng = LinearDng::of("Greycard", "Test Body", &scene);
+    dng.iso = Some(200);
+    dng.write(path, SIZE.0, SIZE.1);
+}
+
+/// Two raws never developed, one open: the light and the ISO's blend on
+/// each, on the panel too, pressed with the open one's develop up, which
+/// takes it at once, and before it is.
+#[test]
+fn fresh_raws_take_the_light_and_the_isos_blend() {
+    let gpu = greycard_gpu::Context::own().expect("a device to draw on");
+    let blend = greycard_edit::Noise::blend_for_iso(Some(200));
+    assert_ne!(blend, Edit::default().noise.learned_strength);
+    for up in [true, false] {
+        let bench = Bench::new(&format!("auto-fresh-{up}"), &gpu, false, &at_iso_200);
+        bench.app.invoke_select(0);
+        settle(&bench.app);
+        if up {
+            bench.finished();
+        }
+        bench.press_both();
+        let auto = greycard_edit::history::AUTO_LIGHT;
+        let at_once = bench.edit(0).1.as_deref() == Some(auto);
+        assert_eq!(at_once, up, "the open frame's");
+        bench.run_over();
+        let [(open, said), (other, other_said)] = [0, 1].map(|c| bench.edit(c));
+        assert_eq!(said.as_deref(), Some(auto), "up {up}");
+        assert_eq!(other_said.as_deref(), Some(auto), "up {up}");
+        assert!(apart(&open.light, &other.light) <= APART);
+        assert_eq!(open.noise.learned_strength, blend, "up {up}");
+        assert_eq!(other.noise.learned_strength, blend, "up {up}");
+        assert_eq!(bench.app.get_denoise_learned_strength(), blend, "up {up}");
+        assert_eq!(bench.state.borrow().develop.edit.noise, open.noise);
+        // Undone, the start has the blend too.
+        for c in [0, 1] {
+            let st = bench.state.borrow();
+            let first = &st.line(c).unwrap().history[0];
+            assert_eq!(first.edit().noise.learned_strength, blend, "{c}, up {up}");
+        }
+    }
+}
+
 /// The row's Stop reaches the develop in hand on the worker.
 #[test]
 fn a_stop_ends_the_develop_in_hand() {

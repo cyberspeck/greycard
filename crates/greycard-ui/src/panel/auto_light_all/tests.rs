@@ -350,6 +350,42 @@ fn another_list_ends_the_run_at_once() {
     );
 }
 
+#[test]
+fn a_source_the_engine_chose_meanwhile_is_no_change() {
+    use greycard_edit::retouch::Patch;
+    let b = Batch::of(folder(2));
+    let patch = Patch {
+        id: 1,
+        points: vec![[0.5, 0.5]],
+        radius: 0.1,
+        ..Patch::default()
+    };
+    {
+        let mut st = b.state.borrow_mut();
+        let mut edit = Edit::default();
+        edit.retouch.enabled = true;
+        edit.retouch.patches = vec![patch.clone()];
+        st.line_mut(1).unwrap().record(edit);
+    }
+    b.press();
+    let chosen = Patch {
+        source: Some([0.2, 0.2]),
+        ..patch
+    };
+    let took = |c: usize| {
+        let mut st = b.state.borrow_mut();
+        let took = st.line_mut(c).unwrap().take_sources(&[chosen.clone()]);
+        took
+    };
+    assert!(took(1));
+    b.answer(0.5);
+    b.answer(1.0);
+    assert_eq!((b.line(1).0, b.autos(1)), (1.0, 1));
+    let st = b.state.borrow();
+    let line = st.line(1).unwrap();
+    assert_eq!(line.current().retouch.patches[0].source, chosen.source);
+}
+
 /// The steps stand at the press, before what the user did after it.
 #[test]
 fn a_step_stands_at_the_press_in_the_sessions_order() {

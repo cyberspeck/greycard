@@ -566,6 +566,14 @@ pub(crate) fn landed_under_panel(st: &mut State, f: impl Fn(&mut Edit)) {
     }
 }
 
+/// The learned denoiser's blend from the ISO, on the panel.
+pub(crate) fn blend_landed(st: &mut State, app: &App, blend: f32) {
+    landed_under_panel(st, |e| {
+        e.noise.learned_strength = blend;
+    });
+    app.set_denoise_learned_strength(blend);
+}
+
 /// What the Quick Brushes of the panel's edit are set to, kept with
 /// their masks in the frame's current state and in the steps still owed:
 /// for a mask about to be deleted, which the next save no longer has to
