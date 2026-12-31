@@ -1761,6 +1761,8 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                 app.invoke_view_changed();
             }
         }
+        // Not asked for by the window yet.
+        Outcome::AutoLight { .. } => {}
         // The card short of a learned mask asked for: it runs on the
         // CPU, which takes a while, and the line says so as a part's
         // run there does.

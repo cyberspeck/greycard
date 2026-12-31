@@ -3855,4 +3855,6 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
 }
 
 #[cfg(test)]
+mod auto_light_same;
+#[cfg(test)]
 pub(crate) mod tests;

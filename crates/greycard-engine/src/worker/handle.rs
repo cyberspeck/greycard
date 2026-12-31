@@ -398,7 +398,13 @@ impl Worker {
         let (lock, cv) = &*self.queue;
         // Poisoned or not: a drop while a panic unwinds aborts if it
         // panics too.
-        lock.lock().unwrap_or_else(|e| e.into_inner()).stopping = true;
+        let mut q = lock.lock().unwrap_or_else(|e| e.into_inner());
+        q.stopping = true;
+        // Nobody waits on Auto's light any more, as on an export's file.
+        if let Some(stop) = q.auto_light_stop.take() {
+            stop.stop();
+        }
+        drop(q);
         cv.notify_all();
     }
 
@@ -654,6 +660,11 @@ impl Worker {
             job @ Job::MaskPicture { .. } => q.mask_picture = Some(job),
             job @ Job::Edges { .. } => q.edges = Some(job),
             job @ Job::PersonOn(_) => q.people_on.push_back(job),
+            Job::AutoLight(job) => {
+                q.auto_light_stop = Some(job.stop.clone());
+                q.auto_light_over = false;
+                q.auto_light.push_back(Job::AutoLight(job));
+            }
             Job::Keep {
                 frame,
                 edit,
@@ -937,6 +948,14 @@ impl Worker {
     pub fn drop_model_sessions(&self) {
         let (lock, cv) = &*self.queue;
         lock.lock().expect("worker queue").drop_sessions = true;
+        cv.notify_one();
+    }
+
+    /// The run of Auto over a selection is over, landed or stopped
+    /// ([`Job::AutoLight`]): the models it kept from frame to frame go.
+    pub fn auto_light_over(&self) {
+        let (lock, cv) = &*self.queue;
+        lock.lock().expect("worker queue").auto_light_over = true;
         cv.notify_one();
     }
 
@@ -1243,8 +1262,8 @@ impl Worker {
     }
 
     /// The open frame's depth made with no model, by `made`.
-    #[cfg(test)]
-    pub(super) fn depth_by_test(&self, made: fn(&greycard_ai::Rgb8) -> greycard_ai::depth::Raw) {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn depth_by_test(&self, made: fn(&greycard_ai::Rgb8) -> greycard_ai::depth::Raw) {
         let (lock, cv) = &*self.queue;
         lock.lock().expect("worker queue").depth_by_test = Some(made);
         cv.notify_one();
