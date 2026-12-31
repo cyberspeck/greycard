@@ -417,10 +417,12 @@ fn fresh_raws_take_the_light_and_the_isos_blend() {
     }
 }
 
-/// The row's Stop reaches the develop in hand on the worker.
+/// The row's Stop reaches the develop in hand on the worker, and the
+/// models the run kept are let go: the next run's are made anew.
 #[test]
 fn a_stop_ends_the_develop_in_hand() {
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::Sender;
     static HELD: Mutex<Option<(Sender<()>, Receiver<()>)>> = Mutex::new(None);
     fn held(rgb: &greycard_ai::Rgb8) -> greycard_ai::depth::Raw {
@@ -452,4 +454,27 @@ fn a_stop_ends_the_develop_in_hand() {
         }
     };
     assert_eq!(found, Err(crate::worker::NoAutoLight::Stopped));
+
+    static ANEW: AtomicBool = AtomicBool::new(false);
+    fn anew(rgb: &greycard_ai::Rgb8) -> greycard_ai::depth::Raw {
+        ANEW.store(true, Ordering::SeqCst);
+        depth(rgb)
+    }
+    bench.worker.depth_by_test(anew);
+    // Refused, as nothing is picked, once the worker has seen the run
+    // is over.
+    bench.worker.send(Job::Mask {
+        key: (1, 0),
+        shape: greycard_edit::mask::Shape::Object {
+            picks: Vec::new(),
+            boxes: Vec::new(),
+        },
+        model: None,
+    });
+    while !matches!(bench.hear(until), Outcome::MaskFailed { .. }) {}
+    // Turned, its depth is not the one kept from the first run.
+    bench.state.borrow_mut().sidecars[1].turn = 1;
+    bench.press_both();
+    bench.run_over();
+    assert!(ANEW.load(Ordering::SeqCst));
 }

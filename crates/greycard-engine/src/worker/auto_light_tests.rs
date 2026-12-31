@@ -131,7 +131,10 @@ fn a_device_lost_on_a_frame_has_the_open_one_made_again() {
 #[test]
 fn the_points_are_half_floats() {
     let v = 0.100_03;
-    let [r, ..] = super::export::as_drawn([v; 3]);
-    assert_ne!(r, v);
-    assert_eq!(r, half::f16::from_f32(v).to_f32());
+    let mut image = greycard_core::WorkingImage::new(64, 64);
+    image.data.fill(v);
+    let half = half::f16::from_f32(v).to_f32();
+    assert_ne!(half, v);
+    let points = super::export::points_drawn(&image, greycard_render::finish::Source::Display);
+    assert!(!points.is_empty() && points.iter().all(|p| *p == [half; 3]));
 }

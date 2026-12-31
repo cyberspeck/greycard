@@ -555,7 +555,7 @@ pub(super) fn auto_light_other(
     gpu: &mut Option<greycard_gpu::Context>,
     deliver: &Deliver,
 ) -> Result<greycard_edit::auto::LightChanges, NoAutoLight> {
-    use greycard_render::finish::{BeforeFilm, PrintedOn, Source};
+    use greycard_render::finish::Source;
     let stopped = |why: String| match why {
         why if why == STOPPED => NoAutoLight::Stopped,
         why => NoAutoLight::Failed(why),
@@ -595,17 +595,21 @@ pub(super) fn auto_light_other(
         return Err(NoAutoLight::Failed("its film is not here".into()));
     }
     // The points the button reads off the viewport's texture.
-    let points = || {
-        let read = BeforeFilm::of(&image, finish.kind, PrintedOn::default());
-        Some(read.grid().0.iter().map(|px| as_drawn(*px)).collect())
-    };
+    let points = || Some(points_drawn(&image, finish.kind));
     crate::auto_light::of_develop(finish.kind, guide, &job.edit, points)
         .ok_or_else(|| NoAutoLight::Failed("its picture could not be read".into()))
 }
 
-/// A pixel as coarse as the viewport's texture has it, in half floats.
-pub(super) fn as_drawn(px: [f32; 3]) -> [f32; 3] {
-    px.map(|v| half::f16::from_f32(greycard_core::image::admit(v)).to_f32())
+/// `image`'s points for Auto, as coarse as the viewport's texture has
+/// them, in half floats.
+pub(super) fn points_drawn(
+    image: &WorkingImage,
+    kind: greycard_render::finish::Source,
+) -> Vec<[f32; 3]> {
+    use greycard_render::finish::{BeforeFilm, PrintedOn};
+    let half = |v| half::f16::from_f32(greycard_core::image::admit(v)).to_f32();
+    let read = BeforeFilm::of(image, kind, PrintedOn::default());
+    read.grid().0.iter().map(|px| px.map(half)).collect()
 }
 
 /// What `edit`'s crop leaves empty past the edge of the developed
