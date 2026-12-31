@@ -1213,7 +1213,8 @@ fn refined(crop: &Rgb8, rect: Rect, mask: &Mask) -> Piece {
 }
 
 /// The face route: a piece for each face, or for `who`'s alone, none
-/// for a face the phrase finds nothing in.
+/// for a face the phrase finds nothing in. A picture no face is found
+/// on (seen from behind, a hard profile) is asked whole.
 fn by_face<S: Segment>(
     sam: &mut S,
     presets: &Presets,
@@ -1222,6 +1223,9 @@ fn by_face<S: Segment>(
     who: Option<&Person>,
 ) -> Result<Vec<Piece>> {
     let faces = face_boxes(sam, presets, picture)?;
+    if faces.is_empty() {
+        return whole(sam, presets, picture, phrase, who).map(|p| vec![p]);
+    }
     let mut pieces = Vec::new();
     for face in who.map_or_else(|| faces.clone(), |p| vec![p.face]) {
         let others: Vec<[f32; 4]> = faces
@@ -3299,6 +3303,8 @@ mod tests {
     const BROWS: [u8; 3] = [80, 50, 30];
     /// A face the model finds, and no skin in it.
     const VEIL: [u8; 3] = [40, 120, 60];
+    /// Skin the model finds with no face to it: a head from behind.
+    const NAPE: [u8; 3] = [210, 170, 140];
 
     impl Segment for Colors {
         type Encoding = Rgb8;
@@ -3311,7 +3317,7 @@ mod tests {
             let colors: &[[u8; 3]] = match phrase.text.as_str() {
                 "face" | "person" => &[SKIN, IRIS, LIPS, BROWS, VEIL],
                 // As SAM 3 has it on most faces: the features in it.
-                "facial skin" => &[SKIN, IRIS, LIPS, BROWS],
+                "facial skin" => &[SKIN, IRIS, LIPS, BROWS, NAPE],
                 "eyebrows" => &[BROWS],
                 "eyes" | "iris of the eye" => &[IRIS],
                 "mouth" | "lips" | "teeth" => &[LIPS],
@@ -3648,6 +3654,51 @@ mod tests {
                 assert_eq!(pieces.is_empty(), which == 1, "{phrase}");
             }
         }
+
+    }
+
+    /// A picture no face is found on is looked at whole, as the whole
+    /// route does, for a person picked too; what is kept of it is not
+    /// taken for another picture's.
+    #[test]
+    fn a_picture_with_no_face_is_looked_at_whole() {
+        let mut bare = faces_at((1600, 1200), &[]);
+        for left in [200, 1100] {
+            for y in 400..700 {
+                for x in left..left + 250 {
+                    bare.data[(y * 1600 + x) * 3..][..3].copy_from_slice(&NAPE);
+                }
+            }
+        }
+        let faced = faces_at((1600, 1200), &[([400, 200, 400], SKIN)]);
+        // Someone at the left patch.
+        let someone = Person {
+            face: [0.1, 0.3, 0.3, 0.6],
+            score: 0.9,
+            body: None,
+            signature: Signature::blank(),
+            at: [0.2, 0.3],
+        };
+        let presets = table();
+        let ask = |full: &Rgb8, key, kept: &mut _, route, who: Option<&Person>| {
+            let mut sam = Colors::default();
+            on(full, key, kept, |picture| {
+                find(&mut sam, &presets, picture, route, FACIAL_SKIN, who).unwrap()
+            })
+        };
+        let mut kept = Encodings::new(6);
+        let alone = ask(&faced, 2, &mut Encodings::new(6), Route::Face, None);
+        for who in [None, Some(&someone)] {
+            let pieces = ask(&bare, 1, &mut kept, Route::Face, who);
+            let old = ask(&bare, 1, &mut Encodings::new(6), Route::Whole, who);
+            assert!(pieces == old, "{who:?}");
+            let raster = draw(&pieces, (1600, 1200), (400, 300));
+            assert!(raster[137 * 400 + 80] > 0.8, "{who:?}");
+            let right = raster[137 * 400 + 306];
+            assert_eq!(right > 0.8, who.is_none(), "{who:?}: {right}");
+        }
+        assert_eq!(kept.faces(), Some(0));
+        assert!(ask(&faced, 2, &mut kept, Route::Face, None) == alone);
     }
 
     #[test]

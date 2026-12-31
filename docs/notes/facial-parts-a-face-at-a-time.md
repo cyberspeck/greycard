@@ -29,6 +29,12 @@ the raster is 2048 wide, and the filter over a whole picture of 45 MP
 would hold some 2.5 GB. A face the phrase finds nothing in adds nothing.
 A picture of ten faces costs ten more encodings.
 
+**No face at all.** Seen from behind or in a hard profile, the model can
+find no face, and the route would have nothing to look at. The phrase is
+then asked of the whole picture, as on the route `whole`, features in the
+skin and all, and the log line says so. A picture with any face found is
+not touched by this: a face the model misses in a group stays left out.
+
 **What was found is kept.** An encoding is about 117 MB, so six crops are
 kept at most, and on ten faces a second part would encode them all
 again. What a later part needs of a crop is far less: the instances over

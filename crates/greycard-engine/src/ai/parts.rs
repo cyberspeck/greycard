@@ -632,6 +632,9 @@ impl Ai {
             .map_err(|e| e.to_string())?;
         let at = match (route, &who) {
             (sam3::Route::Whole, _) => "the whole picture".into(),
+            (sam3::Route::Face, _) if picture.encodings.faces() == Some(0) => {
+                "no face, the whole picture".into()
+            }
             (_, Some(_)) => "faces 1".into(),
             (_, None) => format!("faces {}", picture.encodings.faces().unwrap_or(0)),
         };
