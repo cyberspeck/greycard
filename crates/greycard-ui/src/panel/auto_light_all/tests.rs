@@ -423,12 +423,9 @@ fn a_source_the_engine_chose_meanwhile_is_no_change() {
         source: Some([0.2, 0.2]),
         ..patch
     };
-    let took = |c: usize| {
-        let mut st = b.state.borrow_mut();
-        let took = st.line_mut(c).unwrap().take_sources(&[chosen.clone()]);
-        took
-    };
-    assert!(took(1));
+    let sources = std::slice::from_ref(&chosen);
+    let took = (b.state.borrow_mut().line_mut(1)).is_some_and(|mut l| l.take_sources(sources));
+    assert!(took);
     b.answer(0.5);
     b.answer(1.0);
     assert_eq!((b.line(1).0, b.autos(1)), (1.0, 1));

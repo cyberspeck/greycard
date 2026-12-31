@@ -99,9 +99,10 @@ fn a_device_lost_on_a_frame_has_the_open_one_made_again() {
     let tx = Mutex::new(tx);
     let worker = Worker::new(move |o| {
         let said = match o {
-            Outcome::Developed { image, .. } if matches!(image, Developed::Texture(_)) => {
-                "on the card"
-            }
+            Outcome::Developed {
+                image: Developed::Texture(_),
+                ..
+            } => "on the card",
             Outcome::Developed { .. } => "in memory",
             Outcome::AutoLight { found, .. } if found.is_ok() => "read",
             Outcome::AutoLight { .. } => "failed",
