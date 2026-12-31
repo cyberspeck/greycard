@@ -89,7 +89,10 @@ fn a_device_lost_on_a_frame_has_the_open_one_made_again() {
     fn lost(_: &greycard_ai::Rgb8) -> greycard_ai::depth::Raw {
         panic!("a test's device is lost");
     }
-    let gpu = greycard_gpu::Context::own().expect("a device");
+    let Some(gpu) = greycard_gpu::Context::own().ok() else {
+        super::tests::skipped("the device lost on a frame");
+        return;
+    };
     let dir = crate::testing::scratch_dir("auto-lost");
     let [open, other] = ["a.dng", "b.dng"].map(|n| dir.join(n));
     for path in [&open, &other] {

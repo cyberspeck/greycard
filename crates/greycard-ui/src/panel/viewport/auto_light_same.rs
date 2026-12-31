@@ -235,13 +235,34 @@ fn profiles() -> greycard_lens::Database {
     db
 }
 
+/// A device of the tests' own, none where there is no adapter; under
+/// CI (GREYCARD_REQUIRE_GPU) a missing one fails the test.
+fn gpu() -> Option<greycard_gpu::Context> {
+    match greycard_gpu::Context::own() {
+        Ok(gpu) => Some(gpu),
+        Err(e) => {
+            assert!(
+                std::env::var_os("GREYCARD_REQUIRE_GPU").is_none_or(|v| v.is_empty()),
+                "no device for Auto on several photos ({e}) and GREYCARD_REQUIRE_GPU is set"
+            );
+            eprintln!("SKIPPED: no device for Auto on several photos ({e})");
+            None
+        }
+    }
+}
+
 /// `edit` read both ways at `turn`, on the CPU and on the GPU: the same
 /// light, the button's from each.
-fn the_same_of(what: &str, write: Write, edit: &Edit, turn: u8) -> [Light; 2] {
-    let gpu = greycard_gpu::Context::own().expect("a device to draw on");
+fn the_same_of(
+    gpu: &greycard_gpu::Context,
+    what: &str,
+    write: Write,
+    edit: &Edit,
+    turn: u8,
+) -> [Light; 2] {
     [false, true].map(|on_gpu| {
         let what = format!("auto-same-{what}-{turn}-{on_gpu}");
-        let bench = Bench::new(&what, &gpu, on_gpu, write);
+        let bench = Bench::new(&what, gpu, on_gpu, write);
         let button = bench.button(edit, turn);
         let job = bench.job(edit, turn);
         assert!(
@@ -252,8 +273,8 @@ fn the_same_of(what: &str, write: Write, edit: &Edit, turn: u8) -> [Light; 2] {
     })
 }
 
-fn the_same(what: &str, edit: &Edit, turn: u8) -> [Light; 2] {
-    the_same_of(what, &plain, edit, turn)
+fn the_same(gpu: &greycard_gpu::Context, what: &str, edit: &Edit, turn: u8) -> [Light; 2] {
+    the_same_of(gpu, what, &plain, edit, turn)
 }
 
 /// The two read other lights, so a job that left out what is between
@@ -268,20 +289,22 @@ fn matters(a: [Light; 2], b: [Light; 2]) {
 /// ones or the dark ones by the turn.
 #[test]
 fn the_jobs_light_is_the_buttons_turned() {
+    let Some(gpu) = gpu() else { return };
     let stripes = |x: usize, _: usize| if x.is_multiple_of(2) { 0.3 } else { 0.03 };
     let write = |path: &std::path::Path| {
         LinearDng::of("Greycard", "Test Body", &stripes).write(path, SIZE.0, SIZE.1);
     };
     let edit = Edit::default();
     matters(
-        the_same_of("stripes", &write, &edit, 0),
-        the_same_of("stripes", &write, &edit, 2),
+        the_same_of(&gpu, "stripes", &write, &edit, 0),
+        the_same_of(&gpu, "stripes", &write, &edit, 2),
     );
-    the_same("turned", &edit, 1);
+    the_same(&gpu, "turned", &edit, 1);
 }
 
 #[test]
 fn the_jobs_light_is_the_buttons_under_a_film() {
+    let Some(gpu) = gpu() else { return };
     let pack = greycard_engine::film::use_made_pack();
     let negative = greycard_engine::film::default_negative(&pack).unwrap();
     let paper = greycard_engine::film::default_paper(&pack, &negative).unwrap();
@@ -289,15 +312,16 @@ fn the_jobs_light_is_the_buttons_under_a_film() {
     edit.film.enabled = true;
     edit.film.negative = negative;
     edit.film.paper = paper;
-    the_same("film", &edit, 0);
+    the_same(&gpu, "film", &edit, 0);
     edit.light.exposure = 0.7;
-    the_same("film-exposed", &edit, 1);
+    the_same(&gpu, "film-exposed", &edit, 1);
 }
 
 /// With the global Clarity too, a stage past the fills that a device
 /// keeps its picture before.
 #[test]
 fn the_jobs_light_is_the_buttons_with_a_fill() {
+    let Some(gpu) = gpu() else { return };
     for clarity in [0.0, 0.3] {
         let mut plain = Edit::default();
         plain.detail.clarity = clarity;
@@ -311,8 +335,8 @@ fn the_jobs_light_is_the_buttons_with_a_fill() {
             ..Patch::default()
         }];
         matters(
-            the_same(&format!("fill-plain-{clarity}"), &plain, 0),
-            the_same(&format!("fill-{clarity}"), &edit, 0),
+            the_same(&gpu, &format!("fill-plain-{clarity}"), &plain, 0),
+            the_same(&gpu, &format!("fill-{clarity}"), &edit, 0),
         );
     }
 }
@@ -320,6 +344,7 @@ fn the_jobs_light_is_the_buttons_with_a_fill() {
 /// Points of light, which a deep blur spreads.
 #[test]
 fn the_jobs_light_is_the_buttons_with_lens_blur() {
+    let Some(gpu) = gpu() else { return };
     let points = |x: usize, y: usize| if x % 16 < 4 && y % 16 < 4 { 0.8 } else { 0.02 };
     let write = |path: &std::path::Path| {
         LinearDng::of("Greycard", "Test Body", &points).write(path, SIZE.0, SIZE.1);
@@ -330,13 +355,14 @@ fn the_jobs_light_is_the_buttons_with_lens_blur() {
     edit.lens_blur.focus = Some(1.0);
     edit.lens_blur.range = 0.0;
     matters(
-        the_same_of("points", &write, &Edit::default(), 0),
-        the_same_of("blur", &write, &edit, 0),
+        the_same_of(&gpu, "points", &write, &Edit::default(), 0),
+        the_same_of(&gpu, "blur", &write, &edit, 0),
     );
 }
 
 #[test]
 fn the_jobs_light_is_the_buttons_with_a_crop_and_a_lens_profile() {
+    let Some(gpu) = gpu() else { return };
     let scene = |x: usize, y: usize| crate::testing::textured(x, y, SIZE.0);
     let write = |path: &std::path::Path| {
         let mut dng = LinearDng::of("Greycard", "Test Body", &scene);
@@ -357,14 +383,15 @@ fn the_jobs_light_is_the_buttons_with_a_crop_and_a_lens_profile() {
     edit.lens.profile = true;
     edit.lens.vignetting = true;
     matters(
-        the_same_of("no-profile", &write, &off, 0),
-        the_same_of("profile", &write, &edit, 0),
+        the_same_of(&gpu, "no-profile", &write, &off, 0),
+        the_same_of(&gpu, "profile", &write, &edit, 0),
     );
 }
 
 /// A merge of ours holds lights over white, which its headroom says.
 #[test]
 fn the_jobs_light_is_the_buttons_on_an_hdr_merge() {
+    let Some(gpu) = gpu() else { return };
     // Lights far over the clip of one frame, in a dark scene.
     let scene = |x: usize, y: usize| match crate::testing::textured(x, y, SIZE.0) {
         v if v > 0.3 => 8.0 * v,
@@ -375,7 +402,7 @@ fn the_jobs_light_is_the_buttons_on_an_hdr_merge() {
         dng.merged = Some(8.0);
         dng.write(path, SIZE.0, SIZE.1);
     };
-    let [job, _] = the_same_of("merge", &write, &Edit::default(), 0);
+    let [job, _] = the_same_of(&gpu, "merge", &write, &Edit::default(), 0);
     assert!(job.exposure.abs() < 2.0, "not at the slider's end: {job:?}");
 }
 
@@ -391,7 +418,7 @@ fn at_iso_200(path: &std::path::Path) {
 /// takes it at once, and before it is.
 #[test]
 fn fresh_raws_take_the_light_and_the_isos_blend() {
-    let gpu = greycard_gpu::Context::own().expect("a device to draw on");
+    let Some(gpu) = gpu() else { return };
     let blend = greycard_edit::Noise::blend_for_iso(Some(200));
     assert_ne!(blend, Edit::default().noise.learned_strength);
     for up in [true, false] {
@@ -427,6 +454,7 @@ fn fresh_raws_take_the_light_and_the_isos_blend() {
 /// models the run kept are let go: the next run's are made anew.
 #[test]
 fn a_stop_ends_the_develop_in_hand() {
+    let Some(gpu) = gpu() else { return };
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::Sender;
@@ -437,7 +465,6 @@ fn a_stop_ends_the_develop_in_hand() {
         go.recv_timeout(WAIT).expect("let go");
         depth(rgb)
     }
-    let gpu = greycard_gpu::Context::own().expect("a device to draw on");
     let bench = Bench::new("auto-stop", &gpu, false, &plain);
     bench.app.invoke_select(0);
     settle(&bench.app);
