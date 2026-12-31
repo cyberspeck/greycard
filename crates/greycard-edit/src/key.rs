@@ -1349,6 +1349,35 @@ mod tests {
         );
     }
 
+    /// The face route's version raised changes the key of an edit with a
+    /// part asked by face, and not of one asked on the whole picture.
+    #[test]
+    fn the_face_route_s_version_keys_its_edits_alone() {
+        use crate::mask::{Component, Shape};
+        let moved = |route: Route| {
+            let mut edit = Edit::default();
+            let mut adjustment = crate::Adjustment::default();
+            adjustment.mask.components.push(Component {
+                shape: Shape::Part {
+                    phrase: "facial skin".to_string(),
+                    route,
+                    person: None,
+                },
+                ..Component::default()
+            });
+            edit.adjustments.push(adjustment);
+            let raised = |shape: &Shape| -> Vec<String> {
+                mask_pipelines(shape)
+                    .iter()
+                    .map(|&v| if v == FACE_PIPELINE { "raised" } else { v }.to_string())
+                    .collect()
+            };
+            edit.develop_key_with(&[], None) != edit.develop_key_by(&[], None, raised)
+        };
+        assert!(moved(Route::Face), "by face");
+        assert!(!moved(Route::Whole), "on the whole picture");
+    }
+
     /// The lens blur's op and the depth's version are in the key of an
     /// edit whose lens blur acts, and of no other: the default edit and
     /// one with the blur off or at no Amount keep the key they had with
