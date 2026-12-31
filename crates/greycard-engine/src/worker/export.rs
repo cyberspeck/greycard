@@ -386,13 +386,13 @@ pub(super) fn walk_for_export(
     gpu: &mut Option<greycard_gpu::Context>,
 ) -> Result<(Arc<WorkingImage>, crate::finish::FinishInput, Vec<String>), String> {
     let (image, mut finish, mut left_out) =
-        walk_whole(input, edit, turn, models, lenses, settings, kept, gpu, true)?;
+        walk_whole(input, edit, turn, models, lenses, Some(settings), kept, gpu)?;
     fill_edges(&image, edit, &mut finish, models, &mut left_out)?;
     Ok((image, finish, left_out))
 }
 
-/// [`walk_for_export`] without the corners' fill, and with the learned
-/// masks only for a finish that draws them (`masks`).
+/// [`walk_for_export`] without the corners' fill: with no `settings` for
+/// a picture that is only read, whose learned masks are not made.
 #[allow(clippy::too_many_arguments)]
 fn walk_whole(
     input: crate::walk::Input,
@@ -400,10 +400,9 @@ fn walk_whole(
     turn: u8,
     models: &mut WorkerModels<'_>,
     lenses: Option<&greycard_lens::Database>,
-    settings: &greycard_render::export::Settings,
+    settings: Option<&greycard_render::export::Settings>,
     kept: &mut crate::walk::Kept,
     gpu: &mut Option<greycard_gpu::Context>,
-    masks: bool,
 ) -> Result<(Arc<WorkingImage>, crate::finish::FinishInput, Vec<String>), String> {
     use crate::stages::{Keep, LEARNED_DENOISER, Purpose, Skip, Stage, Step, Tap, stages};
     use crate::walk::{Buf, ExportHold, plan, walk};
@@ -414,7 +413,8 @@ fn walk_whole(
     models.run_unmade = true;
     models.patient = true;
     models.short = None;
-    let purpose = Purpose::Export(Box::new(settings.clone()));
+    let masks = settings.is_some();
+    let purpose = Purpose::Export(Box::new(settings.cloned().unwrap_or_default()));
     let facts = input.facts(turn);
     let mut steps = stages(edit, &purpose, &facts, lenses);
     if !masks {
@@ -578,10 +578,9 @@ pub(super) fn auto_light_other(
         job.turn % 4,
         &mut models,
         lenses,
-        &Default::default(),
+        None,
         &mut crate::walk::Kept::new(),
         gpu,
-        false,
     )
     .map_err(stopped)?;
     if !left_out.is_empty() {
@@ -595,15 +594,18 @@ pub(super) fn auto_light_other(
     if !crate::auto_light::on_its_film(finish.kind, guide, &job.edit.film) {
         return Err(NoAutoLight::Failed("its film is not here".into()));
     }
-    // The points the button reads off the viewport's texture, and as
-    // coarse: it holds half floats.
+    // The points the button reads off the viewport's texture.
     let points = || {
         let read = BeforeFilm::of(&image, finish.kind, PrintedOn::default());
-        let as_drawn = |v: f32| half::f16::from_f32(greycard_core::image::admit(v)).to_f32();
-        Some(read.grid().0.iter().map(|px| px.map(as_drawn)).collect())
+        Some(read.grid().0.iter().map(|px| as_drawn(*px)).collect())
     };
     crate::auto_light::of_develop(finish.kind, guide, &job.edit, points)
         .ok_or_else(|| NoAutoLight::Failed("its picture could not be read".into()))
+}
+
+/// A pixel as coarse as the viewport's texture has it, in half floats.
+pub(super) fn as_drawn(px: [f32; 3]) -> [f32; 3] {
+    px.map(|v| half::f16::from_f32(greycard_core::image::admit(v)).to_f32())
 }
 
 /// What `edit`'s crop leaves empty past the edge of the developed

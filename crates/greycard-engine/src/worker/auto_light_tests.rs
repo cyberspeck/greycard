@@ -106,3 +106,13 @@ fn a_device_lost_on_a_frame_has_the_open_one_made_again() {
     worker.stop();
     crate::testing::remove_dir_retry(&dir);
 }
+
+/// The points are read as the viewport's texture of half floats holds
+/// them.
+#[test]
+fn the_points_are_half_floats() {
+    let v = 0.100_03;
+    let [r, ..] = super::export::as_drawn([v; 3]);
+    assert_ne!(r, v);
+    assert_eq!(r, half::f16::from_f32(v).to_f32());
+}
