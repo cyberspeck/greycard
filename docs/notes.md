@@ -1162,3 +1162,6 @@ in its section; the roadmap and the changelog only point at it.
 - [§1148. A folder naming token for exports](notes/1148-a-folder-naming-token-for-exports.md) (2026-12-30)
 - [§1149. The trash takes frames in batches](notes/1149-the-trash-in-batches.md) (2026-12-30)
 - [§1150. A picture's focus is scored by its color](notes/1150-picture-focus-color.md) (2026-12-30)
+- [§1151. The grid's display options](notes/1151-the-grids-display-options.md) (2026-12-30)
+- [§1152. CI jobs without a runner, started again](notes/1152-ci-jobs-without-a-runner.md) (2026-12-30)
+- [§1153. A TIFF is probed from its directories](notes/1153-a-tiff-is-probed-from-its-directories.md) (2026-12-29)

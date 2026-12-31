@@ -3163,11 +3163,9 @@ export component App inherits Window {
     changed monochrome-open => {
         if (root.monochrome-open && root.picking == "White") { root.stop-placing(); }
     }
-    // Why the noise section rests, or "" when it does not: a picture
-    // that is not a raw.
-    in property <string> noise-unavailable: "";
     // Why the learned denoiser's tiers rest while the profiled
-    // denoise works, or "" when they do not: an X-Trans raw.
+    // denoise works, or "" when they do not: a picture that is not a
+    // raw, or a card the denoiser lost.
     in property <string> learned-unavailable: "";
     // Why the learned denoiser the edit asks for did not run in the
     // open frame's last develop (no runtime, no model, a failure), or
@@ -4727,12 +4725,7 @@ export component App inherits Window {
     /// Public so the Rust side asks the same question before it puts
     /// a sheet up of its own accord.
     public pure function sheet-open() -> bool {
-        return root.export-open || root.fetch-open || root.preset-open || root.rejects-open
-            || root.delete-open || root.look-remove-open || root.move-confirm-open || root.local-previews-open || root.look-rename-open || root.overwrite-open || root.archive-open || root.archive-rejects-open
-            || root.time-shift-open || root.geotag-open
-            || root.settings-open || root.sync-open || root.import-open || root.match-open
-            || root.root-sheet-open || root.collection-picker-open || root.choice-sheet-open || root.collection-sheet-open || root.preset-group-sheet-open || root.folder-sheet-open || root.preset-report-open
-            || root.lr-open || root.rt-open || root.keys-open;
+        return root.sheets-up > 0;
     }
 
     /// Whether the picture is what the window shows: Library's Loupe
@@ -8145,7 +8138,6 @@ export component App inherits Window {
                                     denoise-tiers: root.denoise-tiers;
                                     denoise-learned-strength <=> root.denoise-learned-strength;
                                     denoise-learned-chroma-strength <=> root.denoise-learned-chroma-strength;
-                                    unavailable: root.noise-unavailable;
                                     learned-unavailable: root.learned-unavailable;
                                     learned-missed: root.learned-missed;
                                     learned-retry: root.learned-retry;

@@ -1,4 +1,4 @@
-# CI jobs without a runner, started again
+# §1152. CI jobs without a runner, started again (2026-12-30)
 
 Issue 1201.
 

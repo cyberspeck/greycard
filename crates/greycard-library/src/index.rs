@@ -14185,7 +14185,7 @@ pub(crate) mod tests {
     /// and the times; ignored, since it is a measurement and not a
     /// check. `cargo test -p greycard-library -- --ignored --nocapture`.
     #[test]
-    #[ignore]
+    #[ignore = "a measurement, run by hand"]
     fn a_thousand_frames_for_the_numbers() {
         let dir = scratch("thousand");
         let frames = [R5, R6, A7];
@@ -14234,6 +14234,7 @@ pub(crate) mod tests {
             picks.len(),
             counted.as_secs_f64() * 1000.0,
         );
+        drop(lib);
         greycard_core::testing::remove_dir_retry(&dir);
     }
 
@@ -18481,7 +18482,7 @@ pub(crate) mod tests {
     }
 
     /// A copy whose reading falls back to the whole file (a raw whose
-    /// pieces will not read, a TIFF, which is always read whole) reads
+    /// pieces will not read, a TIFF whose directory will not) reads
     /// it a quarter megabyte at a time under a beat, so a job indexing
     /// a copy it landed on a slow share says it is moving; the plain
     /// index_file is as it was.
@@ -18489,7 +18490,7 @@ pub(crate) mod tests {
     fn a_whole_read_under_a_beat_beats_as_it_reads() {
         let dir = scratch("beating-index");
         let n = 3 << 20;
-        let mut tiff = b"II*\0".to_vec();
+        let mut tiff = b"II*\0\x08\0\0\0".to_vec();
         tiff.resize(n, 0x5a);
         for (name, bytes) in [("IMG_0001.CR3", vec![0x5a; n]), ("scan.tif", tiff)] {
             let junk = dir.join(name);
