@@ -34,7 +34,7 @@
 //! they gave before.
 
 use crate::Edit;
-use crate::mask::{LandscapeGroup, Shape};
+use crate::mask::{LandscapeGroup, Route, Shape};
 
 /// The pipeline's own part of the key: raise it when the develop comes
 /// to make a different picture from the same edit (a change to an op, a
@@ -296,6 +296,11 @@ pub const SKY_PIPELINE: &str = "sky-3";
 pub const LANDSCAPE_PIPELINE: &str = "landscape-2";
 /// A People mask's routes and the people found.
 pub const PART_PIPELINE: &str = "part-2";
+/// Beside it for a part asked a face at a time (`Route::Face`) alone,
+/// so a change to that route remakes no other mask. 1: the whole
+/// picture asked where no face is found; a trial build kept an empty
+/// mask there, under `part-2` alone.
+pub const FACE_PIPELINE: &str = "face-part-1";
 /// A whole person's edge, Subject's once a Subject model is in.
 pub const PERSON_EDGE: &str = "person-edge-1";
 /// The frame's depth map: greycard-ai's depth wrapper, its
@@ -336,6 +341,9 @@ pub fn mask_pipelines(shape: &Shape) -> &'static [&'static str] {
             group: LandscapeGroup::Foliage,
         } => &[LANDSCAPE_PIPELINE, SKY_PIPELINE],
         Shape::Landscape { .. } => &[LANDSCAPE_PIPELINE],
+        Shape::Part {
+            route: Route::Face, ..
+        } => &[PART_PIPELINE, PERSON_EDGE, FACE_PIPELINE],
         Shape::Part { .. } => &[PART_PIPELINE, PERSON_EDGE],
         Shape::Depth { .. } => &[DEPTH_VERSION],
         _ => &[],

@@ -365,8 +365,9 @@ there are. Facial skin leaves out the eyes, eyebrows and mouth, so you
 can soften skin and keep them sharp. What one of these finds is kept
 while you stay on the picture: Eyes or Eyebrows after Facial skin take
 next to no time. On a picture no face is found on, such as someone seen
-from behind, Facial skin, Eyebrows and Eyes are looked for on the whole
-picture instead.
+from behind, a Facial skin, Eyebrows or Eyes shape of everyone is looked
+for on the whole picture instead. One of a person you picked finds
+nothing there.
 
 A Facial skin, Eyebrows or Eyes shape from an earlier version, or from
 a preset saved in one, stays the mask it was, found on the picture as a

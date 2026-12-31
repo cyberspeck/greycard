@@ -384,18 +384,30 @@ fn a_parts_cache_slot_is_its_persons() {
     );
     // Asked by face: a slot of its own beside one from before, asked on
     // the whole picture.
-    let slot = |route| {
+    // The name `part-2` alone gives, which the whole picture's keeps.
+    let names = |route| {
+        use std::hash::{Hash, Hasher};
         let skin = Shape::Part {
             phrase: "facial skin".into(),
             route,
             person: None,
         };
-        ai.cached_path(&skin, None, 0).expect("a path")
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        crate::mask_base::canonical(ai.file.as_ref().unwrap()).hash(&mut h);
+        SAM3.id.hash(&mut h);
+        serde_json::to_string(&skin).unwrap().hash(&mut h);
+        greycard_edit::key::PART_PIPELINE.hash(&mut h);
+        let path = ai.cached_path(&skin, None, 0).expect("a path");
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        (
+            name.split('-').next().unwrap().to_string(),
+            format!("{:016x}", h.finish()),
+        )
     };
-    assert_ne!(
-        slot(greycard_edit::mask::Route::Whole),
-        slot(greycard_edit::mask::Route::Face)
-    );
+    let (kept, before) = names(greycard_edit::mask::Route::Whole);
+    assert_eq!(kept, before);
+    let (by_face, before) = names(greycard_edit::mask::Route::Face);
+    assert_ne!(by_face, before);
     // The whole person: a slot of its own for each person too.
     let whole = |person| Shape::Part {
         phrase: "person".into(),

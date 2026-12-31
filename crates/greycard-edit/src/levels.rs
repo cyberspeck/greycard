@@ -372,7 +372,7 @@ pub const LEVELS: &[Level] = &[
     },
     // 2026-12-28: a film format other than 35 mm, the film on or off. An
     // earlier build prints the frame as 35 mm and would drop it. 35 mm
-    // is what it reads, and holds nothing. 43 and 44 are promised
+    // is what it reads, and holds nothing. 43, 44 and 48 are promised
     // (`PROMISED`, in the tests).
     Level {
         level: FILM_FORMAT_LEVEL,

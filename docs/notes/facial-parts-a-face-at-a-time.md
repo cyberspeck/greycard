@@ -34,6 +34,8 @@ find no face, and the route would have nothing to look at. The phrase is
 then asked of the whole picture, as on the route `whole`, features in the
 skin and all, and the log line says so. A picture with any face found is
 not touched by this: a face the model misses in a group stays left out.
+This is for a mask of everyone: a picked person is matched by a face, so
+on a picture with none found the mask is empty.
 
 **What was found is kept.** An encoding is about 117 MB, so six crops are
 kept at most, and on ten faces a second part would encode them all
@@ -87,9 +89,11 @@ behind, so a person picked can lose or gain a strip of cheek there.
 **The file.** A build before this keeps a part on the route `face` as it
 came but makes nothing of it, which shows another picture, so an edit
 with one holds a feature level of its own, 49, and an earlier build opens
-the file read-only (§724). A part on `whole` holds none. 43 is left to
-the fine edges of pull request 1146, and is on the levels' list of those
-promised until it lands.
+the file read-only (§724). A part on `whole` holds none. 43, 44, and 48
+are on the levels' list of those promised until they land: 43 is left to
+the fine edges of pull request 1146, and 48 to pull request 1170. The
+rasters and pictures of the face route have a version of their own beside
+the parts', so a mask on the whole picture is not made again.
 
 Not measured: the masks on real photographs, and the time of a face on
 a GPU. The tests use a stand-in for the model that finds by color.

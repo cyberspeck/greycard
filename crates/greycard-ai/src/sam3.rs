@@ -1224,6 +1224,7 @@ fn by_face<S: Segment>(
 ) -> Result<Vec<Piece>> {
     let faces = face_boxes(sam, presets, picture)?;
     if faces.is_empty() {
+        // The app never brings a picked person here: with no face found it matches none.
         return whole(sam, presets, picture, phrase, who).map(|p| vec![p]);
     }
     let mut pieces = Vec::new();
