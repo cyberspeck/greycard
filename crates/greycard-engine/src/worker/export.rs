@@ -413,6 +413,9 @@ fn walk_whole(
     models.run_unmade = true;
     models.patient = true;
     models.short = None;
+    // The window's pictures past the retouch, the device's too, may lack
+    // fills this walk makes.
+    kept.drop_unmade();
     let masks = settings.is_some();
     let purpose = Purpose::Export(Box::new(settings.cloned().unwrap_or_default()));
     let facts = input.facts(turn);
