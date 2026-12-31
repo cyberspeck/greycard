@@ -873,6 +873,12 @@ const FACE_REFINE: usize = 2048;
 /// there at full rather than each at half.
 const FACES_MEET: f32 = 0.1;
 
+/// The mask at a side of a face's crop over which it is taken to run on
+/// past it ([`fade_out`]). Well under the cut: SAM is often unsure of a
+/// neck, and one at 0.4 ends in a line as plain as one at 1. Under a
+/// tenth is the haze the refine leaves, with no edge to see.
+const REACHED: f32 = 0.1;
+
 /// How many phrases' answers in crops of faces are kept, the latest,
 /// each about 330 KB: the four the parts of a face ask, for the sixteen
 /// faces the decoder can find.
@@ -1240,8 +1246,8 @@ fn by_face<S: Segment>(
 }
 
 /// The phrase in the crop of `face`, refined as [`crop_piece`] does, at
-/// no more than [`FACE_REFINE`], and kept to that face ([`keep_own`]). A
-/// face the crop's square has no room for with its margin is asked for
+/// no more than [`FACE_REFINE`], kept to that face ([`keep_own`]), and
+/// faded out where it runs on past the crop ([`fade_out`]). A face the crop's square has no room for with its margin is asked for
 /// in the whole picture: nothing is drawn outside a crop, so a smaller
 /// one would cut the face off in a straight line. Facial skin loses the eyes, the
 /// eyebrows and the mouth found in the same crop, which SAM leaves in
@@ -1299,6 +1305,7 @@ fn face_piece<S: Segment>(
     let mut piece = refined(&guide, rect, &mask);
     let others: Vec<[f32; 4]> = others.iter().map(|&f| all.place(f)).collect();
     keep_own(&mut piece, placed, &others);
+    fade_out(&mut piece, placed, picture.size);
     Ok(Some(piece))
 }
 
@@ -1332,6 +1339,49 @@ fn keep_own(piece: &mut Piece, face: [f32; 4], others: &[[f32; 4]]) {
             .max(1e-6);
         let past = away(face, x, y) / theirs - 1.0;
         *v *= (1.0 - past / FACES_MEET).clamp(0.0, 1.0);
+    }
+}
+
+/// `piece`, of the crop of `face` (a box in the pixels of a picture of
+/// `size`), brought smoothly to nothing between the face's box and each
+/// side of the crop it reaches: skin that runs on past the crop, the
+/// neck mostly, would end there in a straight line. A side is reached
+/// where any pixel along it is over [`REACHED`]; one that isn't changes
+/// nothing. The picture's own edge is no such side: the mask ends there
+/// with the picture. To be asked after [`keep_own`], so that a neighbor
+/// at a side, drawn from their own crop, doesn't count.
+fn fade_out(piece: &mut Piece, face: [f32; 4], size: (usize, usize)) {
+    let (r, w, h) = (piece.rect, piece.mask.width, piece.mask.height);
+    let on = |x: usize, y: usize| piece.mask.at(x, y) > REACHED;
+    // `square` rounds: a crop at the picture's far edge can end a pixel short of it.
+    let left = r.x0 > 0 && (0..h).any(|y| on(0, y));
+    let right = r.x1 + 1 < size.0 && (0..h).any(|y| on(w - 1, y));
+    let top = r.y0 > 0 && (0..w).any(|x| on(x, 0));
+    let bottom = r.y1 + 1 < size.1 && (0..w).any(|x| on(x, h - 1));
+    if !(left || right || top || bottom) {
+        return;
+    }
+    let sx = r.width() as f32 / w as f32;
+    let sy = r.height() as f32 / h as f32;
+    let ease = |from_side: f32, margin: f32| {
+        let t = (from_side / margin.max(1.0)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    for (i, v) in piece.mask.data.iter_mut().enumerate() {
+        let x = r.x0 as f32 + ((i % w) as f32 + 0.5) * sx;
+        let y = r.y0 as f32 + ((i / w) as f32 + 0.5) * sy;
+        if left {
+            *v *= ease(x - r.x0 as f32, face[0] - r.x0 as f32);
+        }
+        if right {
+            *v *= ease(r.x1 as f32 - x, r.x1 as f32 - face[2]);
+        }
+        if top {
+            *v *= ease(y - r.y0 as f32, face[1] - r.y0 as f32);
+        }
+        if bottom {
+            *v *= ease(r.y1 as f32 - y, r.y1 as f32 - face[3]);
+        }
     }
 }
 
@@ -3831,6 +3881,132 @@ mod tests {
             assert!(drawn[160 * 400 + x] > 0.99, "{x}: {}", drawn[160 * 400 + x]);
         }
         assert_eq!((of_a.mask.at(170, 80), of_b.mask.at(70, 80)), (0.0, 0.0));
+    }
+
+    /// `full` with a neck, skin that is no face, 300 down from `y`.
+    fn with_neck(mut full: Rgb8, x: std::ops::Range<usize>, y: usize) -> Rgb8 {
+        for y in y..y + 300 {
+            for x in x.clone() {
+                let i = (y * full.width + x) * 3;
+                full.data[i..i + 3].copy_from_slice(&NAPE);
+            }
+        }
+        full
+    }
+
+    #[test]
+    fn the_face_route_fades_a_neck_out_before_the_crops_end() {
+        let full = with_neck(
+            faces_at((1600, 1200), &[([600, 200, 400], SKIN)]),
+            700..900,
+            680,
+        );
+        let (pieces, raster, _) = found_on(&full, Route::Face, FACIAL_SKIN, None);
+        let r = pieces[0].rect;
+        assert!((740..780).contains(&r.y1), "the neck runs past {r:?}");
+        // Down the neck from the chin over the crop's end.
+        let down: Vec<f32> = (165..r.y1 / 4 + 5).map(|y| raster.at(200, y)).collect();
+        assert!(down[0] > 0.85 && down.ends_with(&[0.0]), "{down:?}");
+        assert!(
+            down.windows(2)
+                .all(|p| (-0.02..0.15).contains(&(p[0] - p[1]))),
+            "{down:?}"
+        );
+    }
+
+    /// A face's box 100 by 120 in the middle of its crop, 160 square.
+    const BOXED: [f32; 4] = [130.0, 120.0, 230.0, 240.0];
+    const CROPPED: Rect = Rect {
+        x0: 100,
+        y0: 100,
+        x1: 260,
+        y1: 260,
+    };
+
+    /// The crop's own pixels, 0.9 where `on` (from the crop's corner).
+    fn cropped(on: impl Fn(usize, usize) -> bool) -> Piece {
+        let data = (0..160 * 160)
+            .map(|i| if on(i % 160, i / 160) { 0.9 } else { 0.05 })
+            .collect();
+        Piece {
+            rect: CROPPED,
+            mask: Mask::new(160, 160, data),
+        }
+    }
+
+    #[test]
+    fn a_mask_fades_only_toward_the_sides_it_reaches() {
+        // The face with its ears out in the margins: nothing to fade.
+        let head = |x: usize, y: usize| (10..150).contains(&x) && (5..150).contains(&y);
+        let alone = cropped(head);
+        let mut faded = alone.clone();
+        fade_out(&mut faded, BOXED, (400, 400));
+        assert!(faded == alone);
+        // With a neck: the margin under the box alone, down to nothing.
+        let before = cropped(|x, y| head(x, y) || (60..100).contains(&x) && y >= 150);
+        let mut faded = before.clone();
+        fade_out(&mut faded, BOXED, (400, 400));
+        let rows = |p: &Piece| p.mask.data[..140 * 160].to_vec();
+        assert!(rows(&faded) == rows(&before), "the face's box, the ears");
+        assert!(faded.mask.at(80, 145) < 0.85 && faded.mask.at(80, 159) < 0.01);
+    }
+
+    #[test]
+    fn a_mask_that_ends_with_the_picture_does_not_fade() {
+        let full = cropped(|_, _| true);
+        let at = |x0, y0| Rect {
+            x0,
+            y0,
+            x1: x0 + 160,
+            y1: y0 + 160,
+        };
+        // The crop the whole picture; one moved inside at the lower right
+        // edges, rounded to a pixel short, the face's box at the edge.
+        for (rect, face, size) in [
+            (at(0, 0), [10.0, 10.0, 150.0, 150.0], (160, 160)),
+            (at(0, 0), [0.0, 0.0, 161.0, 161.0], (161, 161)),
+        ] {
+            let before = Piece {
+                rect,
+                ..full.clone()
+            };
+            let mut p = before.clone();
+            fade_out(&mut p, face, size);
+            assert!(p == before, "{size:?}");
+        }
+        // In the upper left corner: no line there, faded at the others.
+        let mut p = Piece {
+            rect: at(0, 0),
+            ..full
+        };
+        fade_out(&mut p, [0.0, 0.0, 120.0, 120.0], (400, 400));
+        assert_eq!((p.mask.at(0, 0), p.mask.at(119, 119)), (0.9, 0.9));
+        assert!(p.mask.at(159, 60) < 0.01 && p.mask.at(60, 159) < 0.01);
+    }
+
+    #[test]
+    fn two_necks_side_by_side_fade_without_a_seam() {
+        // Skin all over; each crop reaches into the other face, whose
+        // side is the neighbor's to draw and no reason to fade.
+        let (a, b) = (BOXED, [250.0, 120.0, 350.0, 240.0]);
+        let piece = |x0, own, other| {
+            let mut p = cropped(|_, _| true);
+            (p.rect.x0, p.rect.x1) = (x0, x0 + 160);
+            keep_own(&mut p, own, &[other]);
+            fade_out(&mut p, own, (480, 400));
+            p
+        };
+        let drawn = draw(
+            &[piece(100, a, b), piece(220, b, a)],
+            (480, 400),
+            (480, 400),
+        );
+        // From the middle of one to the middle of the other, down to the
+        // crops' end: no row dips between them.
+        for y in 130..260 {
+            let row = &drawn[y * 480 + 180..y * 480 + 300];
+            assert!(row.iter().all(|&v| v > row[0] - 0.01), "{y}: {row:?}");
+        }
     }
 
     #[test]

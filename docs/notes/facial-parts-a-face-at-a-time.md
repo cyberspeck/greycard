@@ -86,6 +86,19 @@ so two faces cheek to cheek meet at full and leave no dark seam. Where
 two faces overlap in the picture, the line can run through the one
 behind, so a person picked can lose or gain a strip of cheek there.
 
+**Skin past the crop.** The crop ends a line on the neck too, where
+Facial skin takes it in. So a mask that reaches a side of its crop, over
+a tenth anywhere along it, is brought smoothly to nothing between the
+face's box and that side. A side it doesn't reach stays to the bit, as
+does everything in the box: fading every side took 5 to 7 % of the mask
+from ears and cheeks. A side at the picture's own edge never fades. The
+threshold is low because the model is often unsure of a neck: on the 56
+faces of our test photos the mask ran at 0.35 to 0.6 into the crop's
+bottom on most, a plain line under any slider. 37 of them change, and
+the most left at a side is 0.09. It is asked after a neighbor's skin is
+taken out, so a neighbor at a side starts no fade. Leaving the neck out
+altogether needs a phrase the table doesn't have.
+
 **The file.** A build before this keeps a part on the route `face` as it
 came but makes nothing of it, which shows another picture, so an edit
 with one holds a feature level of its own, 49, and an earlier build opens

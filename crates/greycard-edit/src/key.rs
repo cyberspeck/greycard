@@ -305,8 +305,9 @@ pub const PART_PIPELINE: &str = "part-2";
 /// Beside it for a part asked a face at a time (`Route::Face`) alone,
 /// so a change to that route remakes no other mask. 1: the whole
 /// picture asked where no face is found; a trial build kept an empty
-/// mask there, under `part-2` alone.
-pub const FACE_PIPELINE: &str = "face-part-1";
+/// mask there, under `part-2` alone. 2: a mask that runs on past a
+/// face's crop fades out before its end.
+pub const FACE_PIPELINE: &str = "face-part-2";
 /// A whole person's edge, Subject's once a Subject model is in.
 pub const PERSON_EDGE: &str = "person-edge-1";
 /// The frame's depth map: greycard-ai's depth wrapper, its
