@@ -919,6 +919,7 @@ impl State {
                 mask_clipboard: None,
             },
             work: owners::Work {
+                auto_light: Default::default(),
                 exporting: None,
                 export_held: Vec::new(),
                 export_gathered: Vec::new(),

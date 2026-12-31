@@ -30,6 +30,9 @@ export component LightSection inherits Section {
     in-out property <string> target-name;
     /// The open frame is a raw, which Auto reads.
     in property <bool> raw-input;
+    /// Several frames are selected, a raw among them, which Auto takes
+    /// whatever the open one is.
+    in property <bool> set-has-raw;
     /// The picture's light, not a mask's: Auto sets the former only.
     in property <bool> auto-shown;
     // The learned highlight fill, the picture's alone: on or off, and
@@ -54,7 +57,7 @@ export component LightSection inherits Section {
     // frame's own histogram, in the header so it takes no row.
     action: root.auto-shown ? @tr("Auto") : "";
     action-button: true;
-    action-enabled: root.raw-input;
+    action-enabled: root.raw-input || root.set-has-raw;
     action-clicked => { root.light-auto(); }
     // Named so the tests find it.
     exposure := EditSlider {

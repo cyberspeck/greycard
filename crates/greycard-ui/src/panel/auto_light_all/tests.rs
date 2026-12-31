@@ -1,0 +1,320 @@
+//! Auto over a selection, the worker's answers fed in by the test: what
+//! each frame takes, and what is left alone and counted.
+
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use greycard_edit::auto::LightChanges;
+use greycard_edit::history::AUTO_LIGHT;
+
+use super::*;
+use crate::testing::{folder, settle, state_for, window};
+use crate::worker::Outcome;
+
+struct Batch {
+    app: App,
+    state: Rc<Shared>,
+    worker: Rc<Worker>,
+}
+
+impl Batch {
+    /// `files` in a window, the first open with no develop up, and all
+    /// of them selected.
+    fn of(files: Vec<PathBuf>) -> Self {
+        let app = window(files.len());
+        let all = (0..files.len()).collect();
+        let (state, worker) = state_for(&app, files);
+        app.invoke_select(0);
+        settle(&app);
+        let batch = Self { app, state, worker };
+        batch.pick(all);
+        batch
+    }
+
+    fn pick(&self, cells: Vec<usize>) {
+        let mut st = self.state.borrow_mut();
+        st.views.picked = cells;
+        crate::panel::browser::show_set(&mut st, &self.app);
+    }
+
+    fn press(&self) {
+        self.app.invoke_light_auto();
+        crate::rows::land_pending(&self.state, &self.app, &self.worker);
+    }
+
+    /// The frame the worker has and the run it is for.
+    fn sent(&self) -> Option<(u64, Frame)> {
+        let st = self.state.borrow();
+        let run = st.work.auto_light.run.as_ref()?;
+        Some((run.id, run.sent.as_ref()?.frame.clone()))
+    }
+
+    fn sent_cell(&self) -> Option<usize> {
+        let (_, frame) = self.sent()?;
+        self.state.borrow().find_cell(&frame)
+    }
+
+    fn answer_with(&self, run: u64, frame: Frame, found: Result<LightChanges, NoAutoLight>) {
+        let mut st = self.state.borrow_mut();
+        landed(&mut st, &self.app, &self.worker, run, &frame, found);
+    }
+
+    /// The worker's answer for the frame it has: `exposure`.
+    fn answer(&self, exposure: f32) {
+        let (run, frame) = self.sent().expect("a frame sent");
+        self.answer_with(run, frame, Ok(light(exposure)));
+    }
+
+    /// Cell `c`'s exposure and its steps' names, the current one's last.
+    fn line(&self, c: usize) -> (f32, Vec<Option<String>>) {
+        let st = self.state.borrow();
+        let line = st.line(c).expect("a line");
+        let steps = line.history.iter().map(|s| s.label());
+        let names = steps.chain([line.current_label()]);
+        let names = names.map(|n| n.map(String::from)).collect();
+        (line.current().light.exposure, names)
+    }
+
+    fn autos(&self, c: usize) -> usize {
+        let is = |n: &&Option<String>| n.as_deref() == Some(AUTO_LIGHT);
+        self.line(c).1.iter().filter(is).count()
+    }
+
+    fn status(&self) -> String {
+        self.app.get_status().to_string()
+    }
+}
+
+fn light(exposure: f32) -> LightChanges {
+    LightChanges {
+        exposure,
+        ..LightChanges::default()
+    }
+}
+
+#[test]
+fn each_frame_takes_its_own_light_in_one_step() {
+    let b = Batch::of(folder(3));
+    b.press();
+    for (c, exposure) in [(0, 0.5), (1, 1.0), (2, -0.5)] {
+        assert_eq!(b.sent_cell(), Some(c));
+        b.answer(exposure);
+    }
+    assert!(b.sent().is_none());
+    for (c, exposure) in [(0, 0.5), (1, 1.0), (2, -0.5)] {
+        assert_eq!((b.line(c).0, b.autos(c)), (exposure, 1), "frame {c}");
+    }
+    assert_eq!(b.app.get_exposure(), 0.5, "the open one on the panel");
+    assert_eq!(b.status(), "Auto set on 3 frames");
+
+    // The same light again is no step.
+    b.press();
+    for exposure in [0.5, 1.0, -0.5] {
+        b.answer(exposure);
+    }
+    assert_eq!([0, 1, 2].map(|c| b.autos(c)), [1; 3]);
+    assert_eq!(b.status(), "Auto set on 3 frames");
+}
+
+#[test]
+fn a_picture_is_left_alone_and_a_raw_beside_it_is_not() {
+    let mut files = folder(2);
+    files.insert(0, "/nowhere/a.jpg".into());
+    let b = Batch::of(files);
+    assert!(b.app.get_set_has_raw(), "the button works over the JPEG");
+    b.press();
+    assert_eq!(b.sent_cell(), Some(1));
+    b.answer(1.0);
+    b.answer(1.0);
+    assert_eq!([0, 1, 2].map(|c| b.autos(c)), [0, 1, 1]);
+    assert_eq!(b.status(), "Auto set on 2 frames, 1 not raw");
+    b.pick(vec![0]);
+    assert!(!b.app.get_set_has_raw());
+}
+
+#[test]
+fn a_frame_changed_turned_or_gone_meanwhile_is_left() {
+    let b = Batch::of(folder(6));
+    let exposed = |c: usize, exposure: f32| {
+        let mut st = b.state.borrow_mut();
+        let mut edit = st.line(c).unwrap().current().clone();
+        edit.light.exposure = exposure;
+        st.line_mut(c).unwrap().record(edit);
+    };
+    b.press();
+    b.answer(1.0);
+    // The one in hand changed, then three waiting.
+    assert_eq!(b.sent_cell(), Some(1));
+    exposed(1, 0.25);
+    b.state.borrow_mut().sidecars[2].turn = 1;
+    exposed(3, 0.75);
+    b.state.borrow_mut().files[4] = "/nowhere/else.CR3".into();
+    b.answer(1.0);
+    assert_eq!(b.sent_cell(), Some(5));
+    // Turned while the worker has it.
+    b.state.borrow_mut().sidecars[5].turn = 3;
+    b.answer(1.0);
+    assert_eq!([0, 1, 2, 3, 4, 5].map(|c| b.autos(c)), [1, 0, 0, 0, 0, 0]);
+    assert_eq!((b.line(1).0, b.line(3).0), (0.25, 0.75));
+    assert_eq!(
+        b.status(),
+        "Auto set on 1 frame, 4 changed meanwhile, 1 missing"
+    );
+}
+
+#[test]
+fn a_slider_moved_on_the_open_frame_and_not_yet_saved_is_a_change() {
+    let b = Batch::of(folder(2));
+    b.press();
+    assert_eq!(b.sent_cell(), Some(0));
+    b.app.set_exposure(0.4);
+    b.answer(1.0);
+    assert_eq!(b.app.get_exposure(), 0.4);
+    assert_eq!(b.autos(0), 0);
+    b.answer(1.0);
+    assert_eq!(b.status(), "Auto set on 1 frame, 1 changed meanwhile");
+}
+
+#[test]
+fn a_frame_opened_meanwhile_takes_its_light_through_the_panel() {
+    let b = Batch::of(folder(3));
+    b.press();
+    b.answer(0.5);
+    b.app.invoke_select(1);
+    settle(&b.app);
+    assert_eq!(b.sent_cell(), Some(1));
+    b.answer(1.0);
+    assert_eq!((b.line(1).0, b.autos(1)), (1.0, 1));
+    assert_eq!(b.app.get_exposure(), 1.0);
+    // The rest go on with one frame selected.
+    b.answer(-0.5);
+    assert_eq!((b.line(2).0, b.autos(2)), (-0.5, 1));
+}
+
+#[test]
+fn a_read_only_frame_is_not_written() {
+    let dir = crate::testing::scratch_dir("auto-read-only");
+    let files: Vec<PathBuf> = ["a", "b"].map(|n| dir.join(format!("{n}.CR3"))).to_vec();
+    let newer = r#"{"floors": {"read": 10, "write": N}, "current": {"version": N}}"#
+        .replace('N', &(greycard_edit::Floors::KNOWN + 1).to_string());
+    let sidecar = greycard_edit::Sidecar::path_for(&files[1]);
+    std::fs::write(&sidecar, &newer).unwrap();
+    let b = Batch::of(files);
+    {
+        let mut st = b.state.borrow_mut();
+        st.window.write_sidecars = true;
+        st.window.placement = greycard_edit::Placement::Beside;
+        assert!(crate::rows::reread_file(&mut st, &b.app, 1));
+        assert!(st.sidecars[1].read_only());
+    }
+    b.press();
+    b.answer(1.0);
+    assert!(b.sent().is_none());
+    assert_eq!(b.autos(1), 0);
+    assert_eq!(b.status(), "Auto set on 1 frame, 1 read-only");
+    assert_eq!(std::fs::read_to_string(&sidecar).unwrap(), newer);
+}
+
+#[test]
+fn a_version_takes_its_own_light() {
+    let b = Batch::of(folder(2));
+    b.app.invoke_version_new_asked(false, false);
+    b.app.invoke_collection_sheet_done();
+    b.pick(vec![0, 1]);
+    b.press();
+    let mut exposure = 0.0;
+    while let Some(c) = b.sent_cell() {
+        exposure += 0.5;
+        b.answer(exposure);
+        assert_eq!((b.line(c).0, b.autos(c)), (exposure, 1));
+    }
+    assert_eq!(exposure, 1.0, "the file's own line and its version");
+    assert_ne!(b.line(0).0, b.line(1).0);
+}
+
+#[test]
+fn a_stop_keeps_the_ones_done_and_leaves_the_rest() {
+    let b = Batch::of(folder(4));
+    b.press();
+    b.answer(1.0);
+    let (run, frame) = b.sent().unwrap();
+    let stop = {
+        let st = b.state.borrow();
+        st.work.auto_light.run.as_ref().unwrap().stop.clone()
+    };
+    let id = b.state.borrow().work.jobs.running_of(Kind::AutoLight);
+    b.app.invoke_job_stopped(id.expect("its row"));
+    assert!(stop.is_stopped(), "the one in hand told");
+    assert_eq!(b.status(), "Auto stopped; Auto set on 1 frame");
+    assert!(
+        b.state
+            .borrow()
+            .work
+            .jobs
+            .running_of(Kind::AutoLight)
+            .is_none()
+    );
+
+    // Another press; the stopped run's late answer is not its.
+    b.press();
+    b.answer(1.0);
+    assert_eq!(b.sent().unwrap().1, frame);
+    b.answer_with(run, frame, Ok(light(2.0)));
+    assert_eq!([0, 1, 2, 3].map(|c| b.autos(c)), [1, 0, 0, 0]);
+}
+
+#[test]
+fn a_press_while_it_runs_adds_only_the_frames_not_waiting() {
+    let b = Batch::of(folder(3));
+    b.pick(vec![0, 1]);
+    b.press();
+    b.press();
+    b.pick(vec![0, 1, 2]);
+    b.press();
+    for _ in 0..3 {
+        b.answer(1.0);
+    }
+    assert!(b.sent().is_none(), "each once");
+    assert_eq!([0, 1, 2].map(|c| b.autos(c)), [1; 3]);
+    assert_eq!(b.status(), "Auto set on 3 frames");
+}
+
+#[test]
+fn another_folder_ends_the_run() {
+    let b = Batch::of(folder(3));
+    b.press();
+    b.answer(1.0);
+    for f in &mut b.state.borrow_mut().files {
+        *f = PathBuf::from("/elsewhere").join(f.file_name().unwrap());
+    }
+    b.answer(1.0);
+    assert!(b.sent().is_none());
+    assert_eq!(
+        b.status(),
+        "Auto stopped: its frames are no longer listed; Auto set on 1 frame, 2 missing"
+    );
+}
+
+#[test]
+fn a_frame_that_cannot_be_read_is_counted_and_the_next_goes_on() {
+    let b = Batch::of(folder(2));
+    b.press();
+    let (run, frame) = b.sent().unwrap();
+    b.answer_with(run, frame, Err(NoAutoLight::Failed("a bad file".into())));
+    b.answer(1.0);
+    assert_eq!([0, 1].map(|c| b.autos(c)), [0, 1]);
+    assert_eq!(b.status(), "Auto set on 1 frame, 1 failed");
+}
+
+/// The answer comes by the worker's outcome.
+#[test]
+fn the_outcome_reaches_the_run() {
+    let b = Batch::of(folder(2));
+    crate::WORKER.with(|w| *w.borrow_mut() = Some(b.worker.clone()));
+    b.press();
+    let (run, frame) = b.sent().unwrap();
+    let found = Ok(light(1.0));
+    crate::panel::deliver::deliver(&b.app, Outcome::AutoLight { run, frame, found });
+    crate::WORKER.with(|w| *w.borrow_mut() = None);
+    assert_eq!(b.autos(0), 1);
+}

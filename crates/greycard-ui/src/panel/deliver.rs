@@ -1761,8 +1761,19 @@ pub(crate) fn deliver(app: &App, outcome: Outcome) {
                 app.invoke_view_changed();
             }
         }
-        // Not asked for by the window yet.
-        Outcome::AutoLight { .. } => {}
+        Outcome::AutoLight { run, frame, found } => {
+            let Some(worker) = WORKER.with(|w| w.borrow().clone()) else {
+                return;
+            };
+            crate::panel::auto_light_all::landed(
+                &mut state.borrow_mut(),
+                app,
+                &worker,
+                run,
+                &frame,
+                found,
+            );
+        }
         // The card short of a learned mask asked for: it runs on the
         // CPU, which takes a while, and the line says so as a part's
         // run there does.
@@ -3499,7 +3510,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
     }
     // A job's row: its Stop is the work's own Stop.
     {
-        let (state, app_weak) = (state.clone(), app.as_weak());
+        let (state, app_weak, worker) = (state.clone(), app.as_weak(), worker.clone());
         app.on_job_stopped(move |id| {
             let Some(app) = app_weak.upgrade() else {
                 return;
@@ -3528,6 +3539,9 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
                 }
                 Some(crate::jobs::Kind::Previews) => {
                     crate::panel::local_previews::stop(&mut state.borrow_mut(), &app);
+                }
+                Some(crate::jobs::Kind::AutoLight) => {
+                    crate::panel::auto_light_all::stop(&mut state.borrow_mut(), &app, &worker);
                 }
                 _ => {}
             }

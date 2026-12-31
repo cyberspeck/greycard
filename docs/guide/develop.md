@@ -350,6 +350,15 @@ With **Film** on, Auto reads the picture before the film and sets the
 sliders for the film's print. It leaves Blacks at zero there, since the
 paper has a black of its own.
 
+With several frames selected, **Auto** sets each raw among them from
+its own picture, one step in each frame's history. The open frame
+changes as soon as its picture is ready, and the others follow one at
+a time, as each has to be developed first. The jobs list shows how
+far it is, and **Stop** there keeps the frames done and leaves the
+rest. JPEGs and other pictures, read-only frames, and frames edited
+or turned while they wait are left as they are, and the status line
+counts them at the end.
+
 **Highlights**, **Midtones**, and **Shadows** work on areas, not
 single pixels, so the texture inside a sky or a shadow keeps its
 contrast.

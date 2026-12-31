@@ -733,6 +733,8 @@ pub(crate) enum Request {
     Preset,
     Paste,
     Sync,
+    /// Auto in the Light section, on several frames.
+    AutoLight,
     Undo,
     Redo,
 }
@@ -758,6 +760,7 @@ impl Request {
             Request::Preset => "preset".into(),
             Request::Paste => "paste".into(),
             Request::Sync => "sync".into(),
+            Request::AutoLight => "Auto light".into(),
             Request::Undo => "undo".into(),
             Request::Redo => "redo".into(),
         }
@@ -785,6 +788,8 @@ impl Request {
             Request::Preset => tr!("the preset"),
             Request::Paste => tr!("the paste"),
             Request::Sync => tr!("the sync"),
+            // Auto in the Light section, pressed on several frames
+            Request::AutoLight => tr!("Auto light"),
             Request::Undo => tr!("the undo"),
             Request::Redo => tr!("the redo"),
         }
@@ -815,6 +820,8 @@ impl Request {
             Request::Preset => tr!("{n} preset" | "{n} presets" % n),
             Request::Paste => tr!("{n} paste" | "{n} pastes" % n),
             Request::Sync => tr!("{n} sync" | "{n} syncs" % n),
+            // Auto in the Light section, pressed on several frames
+            Request::AutoLight => tr!("{n} press of Auto" | "{n} presses of Auto" % n),
             Request::Undo => tr!("{n} undo" | "{n} undos" % n),
             Request::Redo => tr!("{n} redo" | "{n} redos" % n),
         }
@@ -875,6 +882,9 @@ impl Request {
             }
             Request::Sync => {
                 tr!("the sync was not applied to it" | "the sync was not applied to them" % n)
+            }
+            Request::AutoLight => {
+                tr!("Auto was not applied to it" | "Auto was not applied to them" % n)
             }
             Request::Undo => {
                 tr!("the undo was not applied to it" | "the undo was not applied to them" % n)
@@ -1401,7 +1411,7 @@ fn say_unlaid<'a>(app: &App, dropped: impl Iterator<Item = &'a Pending>, why: &s
 /// kind of request.
 fn lays_onto(p: &Pending) -> Option<usize> {
     match p.what {
-        Request::Preset | Request::Paste => Some(p.frames.len()),
+        Request::Preset | Request::Paste | Request::AutoLight => Some(p.frames.len()),
         // The first is the one synced from.
         Request::Sync => Some(p.frames.len().saturating_sub(1)),
         _ => None,

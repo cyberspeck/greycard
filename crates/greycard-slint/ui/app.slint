@@ -234,6 +234,8 @@ export component App inherits Window {
     /// How many frames the selection holds, the current one among
     /// them: 1 with a frame open and nothing else chosen.
     in property <int> set-count: 1;
+    // Several frames are selected, a raw among them.
+    in property <bool> set-has-raw;
     /// Escape over a set of more than one: back to the current frame.
     callback set-collapsed();
     /// Ctrl+Shift+S, or the presets' Sync button: the sync sheet.
@@ -7882,6 +7884,7 @@ export component App inherits Window {
                                     opened-alone => { root.alone-with-masks(); }
                                     target-name <=> root.target-name;
                                     raw-input: root.raw-input;
+                                    set-has-raw: root.set-has-raw;
                                     auto-shown: root.target == 0;
                                     light-auto => { root.light-auto(); }
                                     view-changed => { root.view-changed(); }

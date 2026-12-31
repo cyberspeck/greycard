@@ -1023,12 +1023,13 @@ fn auto_picture(
 /// One step of the history, under the button's name; only those five
 /// sliders change, and pressing it again changes nothing. A raw's
 /// develop only, and only once it is up: a miss is logged, not said.
-pub(crate) fn auto_light(st: &mut State, app: &App, worker: &Worker) {
+/// Whether the picture was read, its light moved or not.
+pub(crate) fn auto_light(st: &mut State, app: &App, worker: &Worker) -> bool {
     if crate::panel::queue_view::refused(st, "auto light") {
-        return;
+        return false;
     }
     let Some(c) = st.current else {
-        return;
+        return false;
     };
     // A panel still showing a stand-in is never recorded as a state,
     // as a preset's is not.
@@ -1036,26 +1037,46 @@ pub(crate) fn auto_light(st: &mut State, app: &App, worker: &Worker) {
         && let Some(why) = crate::rows::not_kept(st, c)
     {
         app.set_status(why.into());
-        return;
+        return false;
     }
     if st.culling.cull.is_some() || own_develop(st).is_none() {
         tracing::info!("auto light: the open frame's develop is not up yet");
-        return;
+        return false;
     }
     // Any change shows the edit again, this one too, even where Auto then
     // waits for the edit's own print.
     crate::panel::original::off(st, app, false);
     let edit = read_edit(app, &st.develop.edit, st.develop.target);
-    let (kind, guide) = (drawn_kind(st), &st.develop.drawn_guide);
-    if !greycard_engine::auto_light::on_its_film(kind, guide, &edit.film) {
-        return;
+    if !greycard_engine::auto_light::on_its_film(
+        drawn_kind(st),
+        &st.develop.drawn_guide,
+        &edit.film,
+    ) {
+        return false;
     }
-    let set = greycard_engine::auto_light::of_develop(kind, guide, &edit, || {
-        auto_white_grid(st).map(|(grid, _)| grid)
-    });
+    let set = greycard_engine::auto_light::of_develop(
+        drawn_kind(st),
+        &st.develop.drawn_guide,
+        &edit,
+        || auto_white_grid(st).map(|(grid, _)| grid),
+    );
     let Some(set) = set else {
-        return;
+        return false;
     };
+    take_auto_light(st, app, worker, c, edit, &set);
+    true
+}
+
+/// `set` on the open frame `c`, whose panel holds `edit`: one step of
+/// its history, or nothing where the light is Auto's already.
+pub(crate) fn take_auto_light(
+    st: &mut State,
+    app: &App,
+    worker: &Worker,
+    c: usize,
+    edit: greycard_edit::Edit,
+    set: &greycard_edit::auto::LightChanges,
+) {
     let mut auto = edit.clone();
     auto.light = set.applied(&edit.light);
     if auto == edit {
@@ -2950,7 +2971,7 @@ pub(crate) fn install(app: &App, state: &Rc<Shared>, worker: &Rc<Worker>) {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
-            auto_light(&mut state.borrow_mut(), &app, &worker);
+            crate::panel::auto_light_all::pressed(&state, &app, &worker);
         });
     }
     // The Auto white balance: the white read off the whole picture.
