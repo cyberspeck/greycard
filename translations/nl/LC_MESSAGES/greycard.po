@@ -5537,9 +5537,24 @@ msgstr "Datum"
 msgid "Keyword"
 msgstr "Trefwoord"
 
+#. Filter bar: a facet's chip, whether the frame has a position
+#: crates/greycard-ui/src/filter.rs
+msgid "GPS data"
+msgstr ""
+
 #: crates/greycard-ui/src/filter.rs crates/greycard-ui/src/tags.rs
 msgid "unflagged"
 msgstr "zonder vlag"
+
+#. Filter bar: the GPS data chip for frames with a position
+#: crates/greycard-ui/src/filter.rs
+msgid "Has GPS data"
+msgstr ""
+
+#. Filter bar: the GPS data chip for frames without one
+#: crates/greycard-ui/src/filter.rs
+msgid "No GPS data"
+msgstr ""
 
 #: crates/greycard-ui/src/filter.rs
 msgid "{n} star or more"
@@ -5593,6 +5608,14 @@ msgstr "genomen {}"
 #: crates/greycard-ui/src/filter.rs
 msgid "keyword {}"
 msgstr "trefwoord {}"
+
+#: crates/greycard-ui/src/filter.rs
+msgid "has GPS data"
+msgstr ""
+
+#: crates/greycard-ui/src/filter.rs
+msgid "no GPS data"
+msgstr ""
 
 #: crates/greycard-ui/src/filter.rs
 msgid "all frames"

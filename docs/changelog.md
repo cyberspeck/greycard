@@ -72,6 +72,7 @@ design note behind it.
 
 ### Library
 
+- The Library filter finds frames with or without a position, by the GPS data column under Metadata or `has:gps`. Thanks to @alanqchen (PR 1161, [§1157](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1157-a-frames-position-in-the-index.md))!
 - Sorting by name reads a number in a name as a number and ignores capitals, so `5112-2` comes before `5112-10`. Thanks to @farewell-ladmin (PR 1242, [§1154](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1154-names-sort-with-their-numbers-as-numbers.md))!
 - The grid can hide file names, move or hide ratings and flags, hide edit badges, and draw lines between thumbnails. Thanks to @alanqchen (PR 1160, [§1151](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1151-the-grids-display-options.md))!
 - A float TIFF, a HEIF, or a newly scored wide-gamut JPEG matches its sRGB copy's focus score. Thanks to @Ragua1 (PR 1169, [§1150](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1150-picture-focus-color.md))!
@@ -142,6 +143,7 @@ design note behind it.
 
 ### Develop
 
+- Lens correction, straighten, and perspective no longer leave black or colored dots around bright stars and lamps on a dark sky. Thanks to @jeffreycjohnson (PR 1203, [§1156](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1156-the-resample-held-to-the-pixels-round-it.md))!
 - A mask's Texture, Clarity, Structure, and Dehaze no longer vanish when a slider moves before the last change is done. Thanks to @cyberspeck (PR 1194, [§1147](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1147-a-masks-bands-after-a-develop-that-stopped.md))!
 - A removed object no longer shows as a ghost under a mask with Texture, Clarity, Structure, or Dehaze. Thanks to @cyberspeck (PR 1193, [§1146](https://github.com/jessolmstead/greycard/blob/master/docs/notes/1146-a-masks-bands-made-again-after-a-fill.md))!
 - A Panasonic raw shot in the camera's black and white mode no longer opens with a green cast (issue 984).

@@ -224,6 +224,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       not read, so an Adobe-converted DNG is not faded: the pair is
       meant for the tables after it, and we apply the matrices without
       them (issue 1229, 2026-12-30; read from the code, no sample yet)
+- [ ] The Panasonic FZ1000 II under its North American name,
+      DC-FZ1000M2: a second name for DC-FZ10002 in rawler's camera list,
+      sent upstream (issue 1244)
 
 ### Masks, fill, and models
 
@@ -818,7 +821,7 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A Rebuild index button, in the notice when the index will not open
       and in Settings > Library: keeps the waiting archive writes and
       the sidecars owed to moved frames, sets a damaged file aside as
-      .broken; after PR 1161 (issue 1197)
+      .broken (issue 1197)
 - [ ] The setting that has a rating key clear on a second press (§1140)
       covering the pick and reject keys too, over a selection only when
       every frame has that flag (issue 1188, 2026-12-30)
@@ -1134,6 +1137,20 @@ Requests nobody has agreed to yet. A line here is not a promise.
       not show, and Exposure changed nothing, until another frame was
       opened and this one opened again; not reproduced by the reporter,
       no log yet (an email, 2026-12-29); waits on their log
+- [ ] The index's old schema steps cut at a floor, schema 26: libraries
+      from before 0.14 are read again, not stepped up; about 245 product
+      and 1,420 test lines, little ongoing work saved; after the Rebuild
+      index work (issue 1197) carries owed sidecars over, with a real
+      schema 18 test file and a changelog line (a contributor's ask;
+      versioning measure, 2026-12-31)
+- [ ] A reader version per maker kept in the index's `meta`, in place of
+      a schema step each time a maker's files must be read again (12 of
+      December's 23 steps); an untried idea (versioning measure,
+      2026-12-31)
+- [ ] Edit format versions 1 to 3 never shipped: their upgrade code,
+      about 280 lines, can go once the owner's sidecars are checked for
+      them; the index history comment of 258 lines can shrink any time
+      (versioning measure, 2026-12-31)
 
 ### The interface
 
@@ -1411,6 +1428,12 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] Shortcut schemes: ready-made sets close to other editors', saved,
       exported, and imported from Settings > Keys (issue 1228,
       2026-12-30)
+- [ ] The merges under one Merge entry in the frame's right-click menu,
+      as Frame > Merge has them in the menu bar (PR 1174, Alan)
+- [ ] An optional header bar on Linux and Windows: our own window
+      decorations with the top bar, and maybe the menu, in the title
+      bar, as on a Mac (discussion 818; the owner said yes there,
+      2026-12-30)
 
 ## Leftovers
 
@@ -1527,6 +1550,11 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       Flash's row there is unknown; reduced-size CR2s keep the fixed
       six; a pick on a raw that never decodes waits forever; the fuzz
       target compiled, not run; not tried by hand in the window
+- [ ] On a Mac, a monitor picked in MONITOR and plugged in after the
+      start may keep the fallback's color tag: `layer_space::prepare`
+      does not see that the list of monitors was read again; found by
+      reading PR 1233, not seen, accepted for now by the owner
+      (2026-12-30)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -1768,6 +1796,8 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       issue 984 takes the white from red alone); rare, and Temp and Tint
       mend it. Kept previews of such frames on a library a master build
       already opened are remade only when the edit changes
+- [ ] Colored rims around bright stars: Defringe takes only part of them
+      (PR 1203)
 
 ### Masks, fill, and models
 
@@ -2043,6 +2073,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       processes that used the models often crash as they exit after
       their tests pass, old builds included (card runs of PRs 1203 to
       1206, 2026-12-30)
+- [ ] Fill: on shared memory a Fast or Best fill is never refused,
+      however short: the check before it counts its pictures, not the
+      remove's 5.8 to 6.5 GiB, so a 16 GB laptop with an Iris Xe can
+      still be killed when the row is pressed. Refuse it, or make it at
+      512, where the system cannot give its peak even with all let go
+      (issue 1237, §1041, §1111)
 
 ### Develop tools and film
 
@@ -2616,10 +2652,6 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Once a damaged list of the library's folders is replaced by a
       saved one with only some folders put back, a prune protects only
       those
-- [ ] The library's migration history in `lib.rs` has no entry for
-      schema 41, the step that adds how the camera was set (PR 918);
-      and no test takes a library at 40 through both that step and
-      the next, PR 921's (one is kept with the archived merge trial)
 - [ ] The Info card's size on Camera JPEG in the Loupe and Compare:
       it is left out there and shown on Developed, so the panel jumps
       by a line (issue 595)
@@ -2717,6 +2749,10 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       the real path from the writer through the event loop to the window
 - [ ] Two roots of one name told apart in ROOTS by where each is, as
       Import's To does (PR 1212)
+- [ ] An index too old to step up is rebuilt, but the rebuild keeps the
+      old `versions` table without `edit_marks`, so row queries would
+      fail; no released index reaches this path today, and it must be
+      fixed before any floor is set (versioning measure, 2026-12-31)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -2813,6 +2849,8 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       slow share or a 5,000-frame selection, a read hung on a dead share
       cannot be stopped (the item stays Merge to HDR), and for about 150
       ms after a selection change the menu bar can show the old count
+- [ ] The merges' own Lanczos warps may leave dark dots beside stars, as
+      the lens step did; not looked at (PR 1203)
 
 ### Export and interop with other apps
 
@@ -3391,8 +3429,7 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       so a lost landing passes them all: one shared helper, and one test
       through a real event loop for a save, a delete, and a move (test
       audit, 2026-12-22)
-- [ ] Tests for a full disk, a read-only destination, and an export
-      folder that goes mid-set: the old file whole, nothing partial
+- [ ] Tests for a full disk and an export folder that goes mid-set: the old file whole, nothing partial
       left, and the reason said (test audit, 2026-12-22)
 - [ ] Tests for a failed save tried again at the close, a hung save
       beside work in another folder, and Forget missing on a drive never

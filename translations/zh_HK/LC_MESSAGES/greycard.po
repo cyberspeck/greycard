@@ -5032,9 +5032,24 @@ msgstr "日期"
 msgid "Keyword"
 msgstr "關鍵字"
 
+#. Filter bar: a facet's chip, whether the frame has a position
+#: crates/greycard-ui/src/filter.rs
+msgid "GPS data"
+msgstr ""
+
 #: crates/greycard-ui/src/filter.rs crates/greycard-ui/src/tags.rs
 msgid "unflagged"
 msgstr "無旗標"
+
+#. Filter bar: the GPS data chip for frames with a position
+#: crates/greycard-ui/src/filter.rs
+msgid "Has GPS data"
+msgstr ""
+
+#. Filter bar: the GPS data chip for frames without one
+#: crates/greycard-ui/src/filter.rs
+msgid "No GPS data"
+msgstr ""
 
 #: crates/greycard-ui/src/filter.rs
 msgid "{n} star or more"
@@ -5085,6 +5100,14 @@ msgstr "拍攝於 {}"
 #: crates/greycard-ui/src/filter.rs
 msgid "keyword {}"
 msgstr "關鍵字 {}"
+
+#: crates/greycard-ui/src/filter.rs
+msgid "has GPS data"
+msgstr ""
+
+#: crates/greycard-ui/src/filter.rs
+msgid "no GPS data"
+msgstr ""
 
 #: crates/greycard-ui/src/filter.rs
 msgid "all frames"

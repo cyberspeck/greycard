@@ -1167,3 +1167,5 @@ in its section; the roadmap and the changelog only point at it.
 - [§1153. A TIFF is probed from its directories](notes/1153-a-tiff-is-probed-from-its-directories.md) (2026-12-29)
 - [§1154. Names sort with their numbers as numbers](notes/1154-names-sort-with-their-numbers-as-numbers.md) (2026-12-30)
 - [§1155. The profiled denoise on a picture](notes/1155-the-profiled-denoise-on-a-picture.md) (2026-12-29)
+- [§1156. The resample held to the pixels round it](notes/1156-the-resample-held-to-the-pixels-round-it.md) (2026-12-28)
+- [§1157. A frame's position in the index](notes/1157-a-frames-position-in-the-index.md) (2026-12-30)
