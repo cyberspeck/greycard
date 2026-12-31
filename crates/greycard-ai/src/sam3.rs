@@ -3655,6 +3655,36 @@ mod tests {
             }
         }
 
+        // A person picked asks for their own crop alone, and everyone
+        // after them for the nine others.
+        let mut kept = Encodings::new(6);
+        let face = on(&pictures[0], 0, &mut Encodings::new(6), |picture| {
+            faces(&mut Colors::default(), &presets, picture).unwrap()[3].bbox
+        });
+        let one = Person {
+            face,
+            score: 0.9,
+            body: None,
+            signature: Signature::blank(),
+            at: [0.0; 2],
+        };
+        for (who, phrase, cost, pieces) in [
+            (Some(&one), FACIAL_SKIN, (2, 5), 1),
+            (Some(&one), EYES, (0, 0), 1),
+            (None, FACIAL_SKIN, (9, 36), 10),
+            (Some(&one), EYEBROWS, (0, 0), 1),
+        ] {
+            let ask = |encodings: &mut _| {
+                let mut sam = Colors::default();
+                let found = on(&pictures[0], 0, encodings, |picture| {
+                    find(&mut sam, &presets, picture, Route::Face, phrase, who).unwrap()
+                });
+                (found, (sam.encoded.len(), sam.asked))
+            };
+            let (found, spent) = ask(&mut kept);
+            assert_eq!((spent, found.len()), (cost, pieces), "{phrase} {who:?}");
+            assert!(found == ask(&mut Encodings::new(6)).0, "{phrase} {who:?}");
+        }
     }
 
     /// A picture no face is found on is looked at whole, as the whole

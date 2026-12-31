@@ -599,3 +599,57 @@ fn an_export_says_which_frames_went_with_a_parts_mask_empty() {
          2 frames: a People mask's person isn't in this picture"
     );
 }
+
+/// A turn drops what was kept of the faces: kept under the picture's
+/// stamp alone, which a turn does not change.
+#[test]
+fn a_turn_drops_what_was_kept_of_the_faces() {
+    /// A model that reads nothing: the call leaves the picture's key.
+    struct Deaf;
+    impl sam3::Segment for Deaf {
+        type Encoding = sam3::Encoding;
+        fn encode(&mut self, _: &Rgb8) -> sam3::Result<Self::Encoding> {
+            Err(sam3::Error::Table("deaf".into()))
+        }
+        fn decode(&mut self, _: &Self::Encoding, _: &sam3::Phrase) -> sam3::Result<sam3::Found> {
+            unreachable!("nothing was encoded")
+        }
+    }
+    let presets = sam3::Presets::new(
+        [sam3::FACE, "eyes"]
+            .map(|t| sam3::Phrase {
+                text: t.into(),
+                mask: Vec::new(),
+                features: Vec::new(),
+            })
+            .into(),
+    );
+    let image = WorkingImage::new(8, 4);
+    let kind = greycard_render::finish::Source::SCENE;
+    let mut ai = Ai::new();
+    ai.parts_view_of(7, 0, &image, kind);
+    let preview = Rgb8::new(8, 4, vec![0; 96]);
+    let luma = preview.luma();
+    let mut picture = sam3::Picture {
+        preview: &preview,
+        luma: &luma,
+        size: (8, 4),
+        key: 7,
+        region: &mut |_| unreachable!(),
+        encodings: &mut ai.encodings,
+        matte: None,
+    };
+    let asked = sam3::find(
+        &mut Deaf,
+        &presets,
+        &mut picture,
+        sam3::Route::Face,
+        "eyes",
+        None,
+    );
+    assert!(asked.is_err());
+    ai.parts_view_of(7, 0, &image, kind);
+    assert_eq!(ai.encodings.key(), Some(7), "the same turn keeps");
+    ai.parts_view_of(7, 1, &image, kind);
+    assert_eq!(ai.encodings.key(), None);
+}
