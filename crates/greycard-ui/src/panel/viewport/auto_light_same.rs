@@ -294,21 +294,27 @@ fn the_jobs_light_is_the_buttons_under_a_film() {
     the_same("film-exposed", &edit, 1);
 }
 
+/// With the global Clarity too, a stage past the fills that a device
+/// keeps its picture before.
 #[test]
 fn the_jobs_light_is_the_buttons_with_a_fill() {
-    let mut edit = Edit::default();
-    edit.retouch.enabled = true;
-    edit.retouch.patches = vec![Patch {
-        id: 1,
-        method: greycard_edit::retouch::Method::Fill,
-        points: vec![[0.5, 0.5]],
-        radius: 0.2,
-        ..Patch::default()
-    }];
-    matters(
-        the_same("fill-plain", &Edit::default(), 0),
-        the_same("fill", &edit, 0),
-    );
+    for clarity in [0.0, 0.3] {
+        let mut plain = Edit::default();
+        plain.detail.clarity = clarity;
+        let mut edit = plain.clone();
+        edit.retouch.enabled = true;
+        edit.retouch.patches = vec![Patch {
+            id: 1,
+            method: greycard_edit::retouch::Method::Fill,
+            points: vec![[0.5, 0.5]],
+            radius: 0.2,
+            ..Patch::default()
+        }];
+        matters(
+            the_same(&format!("fill-plain-{clarity}"), &plain, 0),
+            the_same(&format!("fill-{clarity}"), &edit, 0),
+        );
+    }
 }
 
 /// Points of light, which a deep blur spreads.
