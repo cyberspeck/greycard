@@ -1247,7 +1247,8 @@ fn by_face<S: Segment>(
 
 /// The phrase in the crop of `face`, refined as [`crop_piece`] does, at
 /// no more than [`FACE_REFINE`], kept to that face ([`keep_own`]), and
-/// faded out where it runs on past the crop ([`fade_out`]). A face the crop's square has no room for with its margin is asked for
+/// faded out where it runs on past the crop ([`fade_out`]). A face the
+/// crop's square has no room for with its margin is asked for
 /// in the whole picture: nothing is drawn outside a crop, so a smaller
 /// one would cut the face off in a straight line. Facial skin loses the eyes, the
 /// eyebrows and the mouth found in the same crop, which SAM leaves in
