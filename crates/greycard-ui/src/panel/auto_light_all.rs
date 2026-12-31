@@ -281,11 +281,12 @@ fn as_pressed(st: &mut State, app: &App, w: &Waiting) -> Result<(usize, Edit), E
     }
 }
 
-/// A list came in: the run ends where none of its frames is listed any
-/// more.
+/// A list came in: the run goes on after the export queue's view, whose
+/// frames are not to be edited, and ends where none of its frames is
+/// listed any more.
 pub(crate) fn list_opened(st: &mut State, app: &App, worker: &Worker) {
     let run = st.work.auto_light.run.as_ref();
-    let gone = run.is_some_and(|r| !r.listed(st));
+    let gone = run.is_some_and(|r| !r.listed(st)) && !crate::panel::queue_view::frozen(st);
     if gone && let Some(mut run) = st.work.auto_light.run.take() {
         // Status line and jobs list: the frames Auto still had waiting
         // are in no list now, another folder being open
@@ -302,6 +303,9 @@ pub(crate) fn list_opened(st: &mut State, app: &App, worker: &Worker) {
 /// The next frame that still stands as it did sent to the worker, or the
 /// run ended after the last.
 fn next(st: &mut State, app: &App, worker: &Worker) {
+    if crate::panel::queue_view::frozen(st) {
+        return;
+    }
     let Some(mut run) = st.work.auto_light.run.take() else {
         return;
     };
@@ -378,12 +382,19 @@ pub(crate) fn landed(
     frame: &Frame,
     found: Result<LightChanges, NoAutoLight>,
 ) {
+    let frozen = crate::panel::queue_view::frozen(st);
     let Some(run) = (st.work.auto_light.run.as_mut()).filter(|r| r.id == id) else {
         return;
     };
     let Some(w) = run.sent.take_if(|w| w.frame == *frame) else {
         return;
     };
+    // The export queue's frames are not to be edited: read again once
+    // its view is left.
+    if frozen {
+        run.waiting.push_front(w);
+        return;
+    }
     let end = match (as_pressed(st, app, &w), found) {
         (Err(end), _) => end,
         (Ok((c, edit)), Ok(set)) => {

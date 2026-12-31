@@ -329,6 +329,45 @@ fn on_disk(what: &str, n: usize) -> (crate::testing::Scratch, Vec<PathBuf>) {
     (dir, files)
 }
 
+fn exposures(b: &Batch) -> Vec<(f32, usize)> {
+    (0..b.state.borrow().cells.len())
+        .map(|c| (b.line(c).0, b.autos(c)))
+        .collect()
+}
+
+#[test]
+fn the_export_queues_view_holds_the_run_until_it_is_left() {
+    use crate::panel::queue_view;
+    let (_dir, files) = on_disk("auto-queue", 3);
+    let b = Batch::of(files);
+    {
+        let mut st = b.state.borrow_mut();
+        st.window.write_sidecars = true;
+        st.window.placement = greycard_edit::Placement::Beside;
+    }
+    let land = || {
+        crate::roots::land_sent(&b.state, &b.app, &b.worker);
+        crate::rows::land_pending(&b.state, &b.app, &b.worker);
+    };
+    b.press();
+    b.answer(0.5);
+    let (run, frame) = b.sent().unwrap();
+    crate::roots::open_view(&b.state, &b.app, &b.worker, crate::roots::View::Queue);
+    land();
+    assert!(queue_view::frozen(&b.state.borrow()));
+    b.answer_with(run, frame, Ok(light(1.0)));
+    let rows = |b: &Batch| b.state.borrow().work.jobs.running_of(Kind::AutoLight);
+    assert!(rows(&b).is_some(), "the run waits");
+    assert!(b.sent().is_none(), "and nothing is developed for it");
+    queue_view::leave(&b.state, &b.app, &b.worker, true);
+    land();
+    assert_eq!(b.sent_cell(), Some(1));
+    b.answer(1.0);
+    b.answer(-0.5);
+    assert_eq!(exposures(&b), [(0.5, 1), (1.0, 1), (-0.5, 1)]);
+    assert_eq!(b.status(), "Auto set on 3 frames");
+}
+
 #[test]
 fn another_list_ends_the_run_at_once() {
     let (_dir, files) = on_disk("auto-closed", 3);
