@@ -351,6 +351,18 @@ fn another_list_ends_the_run_at_once() {
 }
 
 #[test]
+fn a_light_landing_in_cull_drawn_developed_leaves_it_on() {
+    let b = Batch::of(folder(2));
+    b.press();
+    crate::panel::cull::enter_developed(&mut b.state.borrow_mut(), &b.app);
+    b.answer(1.0);
+    assert!(b.state.borrow().culling.developed.is_some());
+    assert!(b.app.get_cull_developed());
+    assert_eq!((b.line(0).0, b.autos(0)), (1.0, 1));
+    assert_eq!(b.app.get_exposure(), 1.0);
+}
+
+#[test]
 fn a_source_the_engine_chose_meanwhile_is_no_change() {
     use greycard_edit::retouch::Patch;
     let b = Batch::of(folder(2));

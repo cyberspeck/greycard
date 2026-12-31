@@ -418,7 +418,9 @@ fn put(st: &mut State, app: &App, worker: &Worker, c: usize, edit: Edit, set: &L
         if seeded {
             crate::panel::edit::blend_landed(st, app, blend);
         }
-        viewport::take_auto_light(st, app, worker, c, edit, set);
+        viewport::record_auto_light(st, c, edit, auto);
+        // Not by the user's hand now: Cull drawn developed stays on.
+        crate::panel::history::take_current_settled(st, app, worker);
         return;
     }
     if let Some(mut line) = st.line_mut(c) {

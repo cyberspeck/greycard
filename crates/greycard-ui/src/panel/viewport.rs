@@ -1063,25 +1063,24 @@ pub(crate) fn auto_light(st: &mut State, app: &App, worker: &Worker) -> bool {
     let Some(set) = set else {
         return false;
     };
-    take_auto_light(st, app, worker, c, edit, &set);
+    let mut auto = edit.clone();
+    auto.light = set.applied(&edit.light);
+    if auto != edit {
+        record_auto_light(st, c, edit, auto);
+        crate::panel::history::take_current(st, app, worker);
+    }
     true
 }
 
-/// `set` on the open frame `c`, whose panel holds `edit`: one step of
-/// its history, or nothing where the light is Auto's already.
-pub(crate) fn take_auto_light(
+/// `auto`, the open frame `c`'s edit under Auto's light, as one step of
+/// its history after `edit`, the panel's; the panel shows it once it is
+/// taken.
+pub(crate) fn record_auto_light(
     st: &mut State,
-    app: &App,
-    worker: &Worker,
     c: usize,
     edit: greycard_edit::Edit,
-    set: &greycard_edit::auto::LightChanges,
+    auto: greycard_edit::Edit,
 ) {
-    let mut auto = edit.clone();
-    auto.light = set.applied(&edit.light);
-    if auto == edit {
-        return;
-    }
     if let Some(edit) = crate::panel::edit::panel_state(st, edit)
         && let Some(mut line) = st.line_mut(c)
     {
@@ -1090,7 +1089,6 @@ pub(crate) fn take_auto_light(
     if let Some(mut line) = st.line_mut(c) {
         line.record_as(auto, Some(greycard_edit::history::AUTO_LIGHT.to_string()));
     }
-    crate::panel::history::take_current(st, app, worker);
 }
 
 /// `source_size` brought to the size the open frame is drawn at, for
