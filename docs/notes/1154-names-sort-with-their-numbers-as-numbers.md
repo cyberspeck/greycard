@@ -1,4 +1,4 @@
-# Names sort with their numbers as numbers
+# §1154. Names sort with their numbers as numbers (2026-12-30)
 
 Sorted by name, a roll of scans named by frame with no padding
 (`5112-1.tif` to `5112-20.tif`) read 1, 10, 11, ... 19, 2, 20: names

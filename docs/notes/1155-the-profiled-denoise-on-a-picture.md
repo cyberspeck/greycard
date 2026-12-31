@@ -1,4 +1,4 @@
-# The profiled denoise on a picture (2026-12-29)
+# §1155. The profiled denoise on a picture (2026-12-29)
 
 NOISE said "raw only" on a JPEG, a PNG, or a TIFF (§602 left it so;
 issue 446). The learned denoiser needs a mosaic, but the profiled one
