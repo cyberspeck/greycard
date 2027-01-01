@@ -58,6 +58,8 @@ export component LightSection inherits Section {
     action: root.auto-shown ? @tr("Auto") : "";
     action-button: true;
     action-enabled: root.raw-input || root.set-has-raw;
+    // Hover text: Auto in the LIGHT header, with several frames selected
+    action-tip: root.set-has-raw ? @tr("Sets each selected raw from its own picture") : "";
     action-clicked => { root.light-auto(); }
     // Named so the tests find it.
     exposure := EditSlider {

@@ -406,6 +406,36 @@ fn a_frame_whose_root_is_offline_is_skipped_and_has_not_failed() {
     assert_eq!(b.status(), "Auto set on 0 frames, 2 skipped (offline)");
 }
 
+/// The button says at the pointer that it works on the selection, and
+/// nothing with one frame selected.
+#[test]
+fn the_button_says_it_works_on_the_selection() {
+    use slint::ComponentHandle;
+    use slint::platform::WindowEvent;
+    let b = Batch::of(folder(2));
+    let size = slint::LogicalSize::new(1500.0, 950.0);
+    b.app.window().set_size(size);
+    b.app.set_raw_input(true);
+    b.app.set_collapsed_light(false);
+    let over = || {
+        settle(&b.app);
+        crate::testing::header(&b.app, "LightSection");
+        let id = "Section::action-button";
+        let (at, size) = crate::testing::section_bounds(&b.app, "LightSection", id);
+        let (x, y) = (at.x + size.width / 2.0, at.y + size.height / 2.0);
+        b.app.window().dispatch_event(WindowEvent::PointerMoved {
+            position: slint::LogicalPosition::new(x, y),
+        });
+        slint::platform::update_timers_and_animations();
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(800));
+        slint::platform::update_timers_and_animations();
+        b.app.get_tip_text().to_string()
+    };
+    assert_eq!(over(), "Sets each selected raw from its own picture");
+    b.pick(vec![0]);
+    assert_eq!(over(), "");
+}
+
 /// The answer comes by the worker's outcome.
 #[test]
 fn the_outcome_reaches_the_run() {
