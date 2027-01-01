@@ -69,6 +69,8 @@ enum End {
     Set,
     NotRaw,
     ReadOnly,
+    /// Its root is offline: there, but not to be read or developed.
+    Offline,
     /// Edited or turned between the press and its answer.
     Changed,
     /// No longer listed: deleted, moved, or another folder's now.
@@ -80,7 +82,7 @@ enum End {
 impl Run {
     /// The raws done with, of the row's total.
     fn done(&self) -> usize {
-        let raw = |e: &&End| !matches!(e, End::NotRaw | End::ReadOnly);
+        let raw = |e: &&End| !matches!(e, End::NotRaw | End::ReadOnly | End::Offline);
         self.ended.values().filter(raw).count()
     }
 
@@ -114,10 +116,15 @@ impl Run {
             }
         };
         let n = count(&End::NotRaw);
-        // Status line: ends "Auto set on 74 frames", as the next four do
+        // Status line: ends "Auto set on 74 frames", as the next five do
         more(n, tr!(", {n} not raw" | ", {n} not raw" % n));
         let n = count(&End::ReadOnly);
         more(n, tr!(", {n} read-only" | ", {n} read-only" % n));
+        let n = count(&End::Offline);
+        more(
+            n,
+            tr!(", {n} skipped (offline)" | ", {n} skipped (offline)" % n),
+        );
         let n = count(&End::Changed);
         more(n, tr!(", {n} changed since" | ", {n} changed since" % n));
         let n = count(&End::Gone);
@@ -260,7 +267,7 @@ fn look(st: &mut State, app: &App, worker: &Worker, c: usize) -> Result<(Edit, u
         return Err(End::NotRaw);
     }
     if !crate::rows::is_loaded(st, c) {
-        return Err(End::Failed(unread_words()));
+        return Err(offline(st, c).unwrap_or_else(|| End::Failed(unread_words())));
     }
     if st.sidecar_at(c).is_some_and(|s| s.read_only()) {
         return Err(End::ReadOnly);
@@ -273,6 +280,9 @@ fn look(st: &mut State, app: &App, worker: &Worker, c: usize) -> Result<(Edit, u
         if viewport::auto_light(st, app, worker) {
             return Err(End::Set);
         }
+    }
+    if let Some(end) = offline(st, c) {
+        return Err(end);
     }
     // As a sync's target: an older build's sidecar brought up to date.
     crate::panel::browser::migrate_frame(st, c);
@@ -288,6 +298,14 @@ fn look(st: &mut State, app: &App, worker: &Worker, c: usize) -> Result<(Edit, u
         edit.noise.learned_strength = *blend;
     }
     Ok((edit, turn))
+}
+
+/// Cell `c`'s end where its root is offline, said in the log.
+fn offline(st: &State, c: usize) -> Option<End> {
+    let root = crate::rows::offline_root(st, c)?;
+    let name = st.path_at(c).map(|p| file_name(p)).unwrap_or_default();
+    tracing::info!("auto light: {name} skipped, {} being offline", root.display());
+    Some(End::Offline)
 }
 
 fn unread_words() -> String {
@@ -306,6 +324,9 @@ fn on_panel(st: &State, c: usize) -> bool {
 /// sources it chose for repairs, which the edit given back has.
 fn as_pressed(st: &mut State, app: &App, w: &Waiting) -> Result<(usize, Edit), End> {
     let c = st.find_cell(&w.frame).ok_or(End::Gone)?;
+    if let Some(end) = offline(st, c) {
+        return Err(end);
+    }
     if !crate::rows::load_frame(st, app, c) {
         return Err(End::Failed(unread_words()));
     }

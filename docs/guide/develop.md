@@ -357,8 +357,9 @@ its own picture, one step in each frame's history. The open frame
 changes as soon as its picture is ready, and the others follow one at
 a time, as each has to be developed first. The jobs list shows how
 far it is, and **Stop** there keeps the frames done and leaves the
-rest. JPEGs and other pictures, read-only frames, and frames edited
-or turned while they wait are left as they are, and the status line
+rest. JPEGs and other pictures, read-only frames, frames on a drive
+that is offline, and frames edited or turned while they wait are left
+as they are, and the status line
 counts them at the end. While the export queue is shown, Auto
 waits, and it goes on when you leave the queue. Another folder ends
 it; the frames done keep their light.

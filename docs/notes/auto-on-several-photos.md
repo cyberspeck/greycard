@@ -58,8 +58,8 @@ an open can wait for one frame.
 
 ## What is left alone
 
-JPEGs and other pictures, read-only sidecars, frames changed or
-turned since the press, frames no longer listed, and frames that cannot be
+JPEGs and other pictures, read-only sidecars, frames whose root is
+offline, frames changed or turned since the press, frames no longer listed, and frames that cannot be
 read are left as they are. The status line counts each frame once, by
 its kind, however often it was pressed on. A
 frame whose light is Auto's already counts as set and gets no step.

@@ -368,6 +368,44 @@ fn a_frame_that_cannot_be_read_is_counted_and_the_next_goes_on() {
     assert_eq!(b.status(), "Auto set on 1 frame, 1 failed");
 }
 
+#[test]
+fn a_frame_whose_root_is_offline_is_skipped_and_has_not_failed() {
+    let mut files = folder(1);
+    files.extend(["a", "b", "c"].map(|n| PathBuf::from(format!("/gone/{n}.CR3"))));
+    let b = Batch::of(files);
+    b.pick(vec![0, 1, 2]);
+    let root = PathBuf::from("/gone");
+    {
+        let mut st = b.state.borrow_mut();
+        st.views.library.offline.insert(root.clone());
+        // Its sidecar was never read, its row standing in.
+        st.from_row[1].read = false;
+    }
+    b.press();
+    assert_eq!(b.sent_cell(), Some(0));
+    b.answer(1.0);
+    assert!(b.sent().is_none());
+    assert_eq!(b.autos(2), 0);
+    assert_eq!(b.status(), "Auto set on 1 frame, 2 skipped (offline)");
+
+    // None that can run: no row, and the same words.
+    b.pick(vec![1, 2]);
+    b.press();
+    let row = b.state.borrow().work.jobs.running_of(Kind::AutoLight);
+    assert!(row.is_none());
+    assert_eq!(b.status(), "Auto set on 0 frames, 2 skipped (offline)");
+
+    // Gone offline while the worker has one and another waits.
+    b.state.borrow_mut().views.library.offline.clear();
+    b.pick(vec![2, 3]);
+    b.press();
+    let (run, frame) = b.sent().unwrap();
+    b.state.borrow_mut().views.library.offline.insert(root);
+    b.answer_with(run, frame, Err(NoAutoLight::Failed("no file".into())));
+    assert!(b.sent().is_none());
+    assert_eq!(b.status(), "Auto set on 0 frames, 2 skipped (offline)");
+}
+
 /// The answer comes by the worker's outcome.
 #[test]
 fn the_outcome_reaches_the_run() {
