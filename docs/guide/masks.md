@@ -404,7 +404,8 @@ under it as one, **Bottoms** whatever is worn below the waist.
 and **Iris**, **Lips** and **Teeth** closer still, at each eye or the
 mouth, so they take longer than the rest, and longer the more faces
 there are. Facial skin leaves out the eyes, eyebrows and mouth, so you
-can soften skin and keep them sharp. What one of these finds is kept
+can soften skin and keep them sharp. Where the skin runs on down the
+neck, the mask fades out below the face. What one of these finds is kept
 while you stay on the picture: Eyes or Eyebrows after Facial skin take
 next to no time. On a picture no face is found on, such as someone seen
 from behind, a Facial skin, Eyebrows or Eyes shape of everyone is looked

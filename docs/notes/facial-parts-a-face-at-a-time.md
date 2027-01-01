@@ -108,5 +108,6 @@ the fine edges of pull request 1146, and 48 to pull request 1170. The
 rasters and pictures of the face route have a version of their own beside
 the parts', so a mask on the whole picture is not made again.
 
-Not measured: the masks on real photographs, and the time of a face on
-a GPU. The tests use a stand-in for the model that finds by color.
+Not measured: how close the masks come to ones drawn by hand, and the
+time of a face on a GPU. The photos above were run outside the app; the
+tests here use a stand-in for the model that finds by color.
