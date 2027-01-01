@@ -175,6 +175,7 @@ pub(crate) fn pressed(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>) {
                 let frames = cells.iter().filter_map(|&c| st.key_of(c)).collect();
                 (blends_unread(&st, &cells), frames)
             };
+            let read = !unread.is_empty();
             crate::rows::after_mosaics(
                 state,
                 app,
@@ -183,10 +184,12 @@ pub(crate) fn pressed(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>) {
                 frames,
                 crate::rows::Scope::Line,
                 crate::rows::Request::AutoLight,
-                Box::new(|state, app, worker, at| {
+                Box::new(move |state, app, worker, at| {
                     let cells: Vec<usize> = at.into_iter().flatten().collect();
                     let mut st = state.borrow_mut();
-                    reading_said(&mut st, app);
+                    if read {
+                        reading_said(&mut st, app);
+                    }
                     begin(&mut st, app, worker, &cells);
                 }),
             );
@@ -305,7 +308,10 @@ fn look(st: &mut State, app: &App, worker: &Worker, c: usize) -> Result<(Edit, u
 fn offline(st: &State, c: usize) -> Option<End> {
     let root = crate::rows::offline_root(st, c)?;
     let name = st.path_at(c).map(|p| file_name(p)).unwrap_or_default();
-    tracing::info!("auto light: {name} skipped, {} being offline", root.display());
+    tracing::info!(
+        "auto light: {name} skipped, {} being offline",
+        root.display()
+    );
     Some(End::Offline)
 }
 
