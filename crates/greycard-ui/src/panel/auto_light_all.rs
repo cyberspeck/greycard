@@ -73,7 +73,8 @@ enum End {
     Offline,
     /// Edited or turned between the press and its answer.
     Changed,
-    /// No longer listed: deleted, moved, or another folder's now.
+    /// No longer listed: deleted, moved, another folder's now, or behind
+    /// a stack folded since.
     Gone,
     /// It could not be read or developed, and why.
     Failed(String),
@@ -128,7 +129,7 @@ impl Run {
         let n = count(&End::Changed);
         more(n, tr!(", {n} changed since" | ", {n} changed since" % n));
         let n = count(&End::Gone);
-        more(n, tr!(", {n} missing" | ", {n} missing" % n));
+        more(n, tr!(", {n} skipped" | ", {n} skipped" % n));
         let n = self.failed().len();
         more(n, tr!(", {n} failed" | ", {n} failed" % n));
         said

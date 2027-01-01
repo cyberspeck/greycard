@@ -165,7 +165,7 @@ fn a_frame_changed_turned_or_gone_meanwhile_is_left() {
     assert_eq!((b.line(1).0, b.line(3).0), (0.25, 0.75));
     assert_eq!(
         b.status(),
-        "Auto set on 1 frame, 4 changed since, 1 missing"
+        "Auto set on 1 frame, 4 changed since, 1 skipped"
     );
 }
 
@@ -425,7 +425,7 @@ fn the_last_frame_waiting_deleted_ends_the_run_as_any() {
     b.press();
     b.state.borrow_mut().files[1] = "/nowhere/else.CR3".into();
     b.answer(1.0);
-    assert_eq!(b.status(), "Auto set on 1 frame, 1 missing");
+    assert_eq!(b.status(), "Auto set on 1 frame, 1 skipped");
 }
 
 /// Files of a scratch folder with nothing in them, as a folder open.
@@ -494,7 +494,7 @@ fn another_list_ends_the_run_at_once() {
     assert!(rows.is_none());
     assert_eq!(
         b.status(),
-        "Auto stopped: its frames are no longer listed; Auto set on 1 frame, 2 missing"
+        "Auto stopped: its frames are no longer listed; Auto set on 1 frame, 2 skipped"
     );
 }
 

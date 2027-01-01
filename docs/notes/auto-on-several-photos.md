@@ -47,7 +47,9 @@ mosaics are for a sync, and kept for the session.
 The export queue's view shows other files, and none of them may be
 edited there. The run waits until the view is left, and the frame in
 hand is then developed again. Another folder ends the run at once,
-and the status line says so. A single deleted frame counts as missing.
+and the status line says so. A single deleted frame counts as
+skipped: missing is the word for a file that is gone, and a frame of
+another folder, or behind a stack folded since, is not.
 
 A frame short of the card's memory is tried once more after the
 worker's models gave the card back, as an export's frame is.
