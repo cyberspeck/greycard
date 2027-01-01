@@ -128,7 +128,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 <label class="sl"><span>Feather</span><input type="range" id="feather" min="0" max="100" step="1" value="30"><output></output></label>
 <button class="pb go pri" id="gen"><svg class="i"><use href="#i-sparkles"/></svg>Generate</button>
 <div id="flist"></div>
-<p id="keys">Wheel: size. Shift and the wheel: feather.<br>Ctrl+Z: last stroke back. Esc: all strokes away.</p>
+<p id="keys">Wheel: size. Shift and the wheel: feather.<br>Ctrl+Z: last stroke back.<br>Esc: all strokes away, then the tool put down.</p>
 </div></section></div></div><div id="rrail"></div>
 <div id="bottom"><div id="strip"></div></div></div>
 <script>{
@@ -193,10 +193,11 @@ o.onpointermove=e=>{ptr=at(e);if(hand){const q=part(ptr),l=hand.p.at(-1);if(Math
 o.onpointerup=o.onpointercancel=e=>{if(hand){hand=null;if(e.pointerType==='touch')ptr=null;draw()}};o.onpointerleave=()=>{if(!hand){ptr=null;over()}}
 o.onwheel=e=>{if(!tool)return;e.preventDefault();const d=(e.deltaY||e.deltaX)<0?1:-1;if(e.shiftKey)$('feather').value=+$('feather').value+5*d;else $('size').value=Math.max(+$('size').value*1.1**d,+$('size').value+(d>0?.1:-9));draw()}
 function undo(){const s=S();if(hand)return;if(s.strokes.length)s.strokes.pop();else if(s.gone){s.strokes=s.gone;s.gone=null}draw()}
+// As greycard does: Esc drops the strokes, then lets go of the chosen repair, then puts the tool down.
 addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.target.closest('button')){e.preventDefault();generate()}
- else if(e.key==='Escape'&&!hand){const s=S();if(s.strokes.length){s.gone=s.strokes;s.strokes=[]}draw()}
+ else if(e.key==='Escape'&&!hand){const s=S();if(tool&&s.strokes.length){s.gone=s.strokes;s.strokes=[]}else if(s.sel!==-1)s.sel=-1;else tool=false;draw()}
  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo()}})
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset,s=S()
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(e.detail)b.blur();const d=b.dataset,s=S()
  if(d.way){way=d.way;draw()}else if(d.pic){cur=d.pic;ptr=null;picture();draw()}
  else if(d.sel){s.sel=s.sel===+d.sel?-1:+d.sel;draw()}else if(d.del){clearTimeout(s.fills[d.del].t);s.fills.splice(d.del,1);s.sel=-1;picture();draw()}
  else if(b.id==='gen')generate();else if(b.id==='fill'){tool=!tool;draw()}else if(b.id==='again'){fresh();tool=true;way='both';$('str').value=30;$('size').value=3;$('feather').value=30;picture();draw()}})
