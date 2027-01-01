@@ -243,6 +243,52 @@ fn the_open_frame_changed_while_the_isos_are_read_is_left() {
     assert_eq!(b.status(), "Auto set on 1 frame, 1 changed since");
 }
 
+/// So is one of the selection opened while they are read.
+#[test]
+fn a_frame_opened_and_changed_while_the_isos_are_read_is_left() {
+    let (_dir, files) = fresh_raws("auto-isos-opened");
+    let b = Batch::of(files);
+    crate::rows::HOLD_MOSAICS.with(|h| h.set(true));
+    b.app.invoke_light_auto();
+    b.app.invoke_select(1);
+    settle(&b.app);
+    assert_eq!(b.state.borrow().current, Some(1), "opened at once");
+    b.app.set_exposure(0.4);
+    crate::rows::land_pending(&b.state, &b.app, &b.worker);
+    crate::rows::HOLD_MOSAICS.with(|h| h.set(false));
+    assert_eq!(b.sent_cell(), Some(0));
+    b.answer(1.0);
+    assert!(b.sent().is_none());
+    assert_eq!(b.app.get_exposure(), 0.4);
+    assert_eq!([0, 1].map(|c| b.autos(c)), [1, 0]);
+    assert_eq!(b.status(), "Auto set on 1 frame, 1 changed since");
+}
+
+/// Opened alone, and its blend brought by the open, it takes its light.
+#[test]
+fn a_frame_only_opened_while_the_isos_are_read_is_no_change() {
+    let (_dir, files) = fresh_raws("auto-isos-only-opened");
+    let b = Batch::of(files);
+    crate::rows::HOLD_MOSAICS.with(|h| h.set(true));
+    b.app.invoke_light_auto();
+    b.app.invoke_select(1);
+    settle(&b.app);
+    {
+        let mut st = b.state.borrow_mut();
+        let blend = greycard_edit::Noise::blend_for_iso(Some(200));
+        assert!(crate::rows::seed_landed(&mut st, 1, blend));
+        crate::panel::edit::blend_landed(&mut st, &b.app, blend);
+    }
+    crate::rows::land_pending(&b.state, &b.app, &b.worker);
+    crate::rows::HOLD_MOSAICS.with(|h| h.set(false));
+    for c in [0, 1] {
+        assert_eq!(b.sent_cell(), Some(c));
+        b.answer(1.0);
+    }
+    assert_eq!([0, 1].map(|c| b.autos(c)), [1, 1]);
+    assert_eq!(b.status(), "Auto set on 2 frames");
+}
+
 /// The blend its own open brings meanwhile is the engine's, no change.
 #[test]
 fn the_open_frames_blend_landing_while_the_isos_are_read_is_no_change() {
