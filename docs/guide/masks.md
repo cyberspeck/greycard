@@ -399,7 +399,8 @@ edge, and the status line says so. The first Whole person you ask for
 offers the Subject model's download.
 
 **All skin** takes the skin of the face and the body together;
-**Facial skin** keeps to the face.
+**Facial skin** is meant for the face, but often takes some of the
+neck too.
 
 Clothing goes by where it is worn: **Top** takes a coat and the shirt
 under it as one, **Bottoms** whatever is worn below the waist.
