@@ -102,12 +102,12 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 
 #app{grid-template:32px minmax(0,1fr) 104px/0 0 minmax(0,1fr) 320px 0}
 #lrail,#rrail,#left{display:none}
-#view canvas{position:absolute;touch-action:none}#over{cursor:none}#over.off{cursor:default}
+#view canvas{position:absolute;touch-action:none}#over{cursor:none}#over.off{cursor:default}#over.hit{cursor:pointer}
 #st{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#000000c8;border-radius:8px;padding:7px 14px;max-width:92%;font-size:12px;pointer-events:none}
 #strip{display:flex;gap:8px;padding:10px 12px}#strip button{border-radius:4px;outline-offset:1px}#strip img{width:120px;height:82px;object-fit:cover;border-radius:3px;display:block}#strip [aria-pressed=true] img{outline:2px solid var(--ac)}
 .tools{display:flex;gap:8px}.tools .pb{flex:1;display:flex;align-items:center;justify-content:center;gap:6px}.go{width:100%;display:flex;align-items:center;justify-content:center;gap:6px}
 .pri:not(:disabled){background:var(--ac)!important;color:#0b1522}
-#secs .bd{padding:8px;gap:8px}#flist{display:flex;flex-direction:column;gap:2px}#flist:empty{display:none}
+#secs .bd{padding:8px;gap:8px}#flist{display:flex;flex-direction:column;gap:2px;max-height:194px;overflow-y:auto}.fl{flex:none}#flist:empty{display:none}
 .fl{display:flex;align-items:center;height:26px;border-radius:4px;color:var(--t2)}.fl:hover{background:var(--hover)}.fl.on{background:var(--raised);color:var(--t)}
 .fl .n{flex:1;height:100%;text-align:left;padding-left:8px}.fl .x{width:28px;height:100%;display:grid;place-items:center}.fl .x svg{width:13px;height:13px}
 #keys{margin:0;color:var(--t3);line-height:1.6}
@@ -118,8 +118,8 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 <div id="mock"><h1>Mockup, not part of greycard</h1>
 <div class="grp"><span id="l1">Painted area shown as</span><div class="seg" role="group" aria-labelledby="l1" id="ways"><button data-way="today">Today</button><button data-way="line">Line</button><button data-way="tint">Tint</button><button data-way="both">Tint and line</button></div></div>
 <label class="grp" id="strg">Tint <input type="range" id="str" min="10" max="60" step="5" value="30"><output id="strv"></output></label>
-<button class="plain r" id="again">Start over</button>
-<p>Paint over something, then press Enter or Generate. Switch between the four to compare. The fill itself is only a stand-in here: it smooths the area over.</p></div>
+<button class="plain r" id="many">Example with 12 repairs</button><button class="plain" id="again">Start over</button>
+<p>Paint over something, then press Enter or Generate. Switch between the four to compare. The fill itself is only a stand-in here: it smooths the area over. <b>With many repairs:</b> rest the pointer on a row of the list, or press O to show them all.</p></div>
 <div id="app"><div id="top"><b id="fname"></b></div><div id="lrail"></div><div id="left"></div>
 <div id="view"><canvas id="pic"></canvas><canvas id="over" role="img" aria-label="The photo, with what is painted on it"></canvas><div id="st" role="status"></div></div>
 <div id="right"><div id="secs"><section class="sec"><div class="sh"><span class="ttl">RETOUCH</span></div><div class="bd">
@@ -127,8 +127,9 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 <label class="sl"><span>Size</span><input type="range" id="size" min=".5" max="15" step=".1" value="3"><output></output></label>
 <label class="sl"><span>Feather</span><input type="range" id="feather" min="0" max="100" step="1" value="30"><output></output></label>
 <button class="pb go pri" id="gen"><svg class="i"><use href="#i-sparkles"/></svg>Generate</button>
+<button class="pb go" id="all" aria-pressed="false">Show repairs</button>
 <div id="flist"></div>
-<p id="keys">Wheel: size. Shift and the wheel: feather.<br>Ctrl+Z: last stroke back.<br>Esc: all strokes away, then the tool put down.</p>
+<p id="keys">Wheel: size. Shift and the wheel: feather.<br>Ctrl+Z: last stroke back.<br>Esc: all strokes away, then the tool put down.<br>O: all repairs shown, or hidden.<br>With no tool in hand, a click on a shown repair chooses it.</p>
 </div></section></div></div><div id="rrail"></div>
 <div id="bottom"><div id="strip"></div></div></div>
 <script>{
@@ -136,7 +137,7 @@ const IM={"skyline": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAU
 // Example strokes, in parts of the photo's width: points, radius.
 const P={skyline:['Blue sky',[[[[.215,.16],[.213,.29]],.022],[[[.05,.13],[.2,.1]],.03]]],lights:['Red and dark',[[[[.7,.475],[.86,.53]],.03],[[[.64,.24],[.64,.36]],.035]]],flower:['Bright and green',[[[[.43,.5],[.5,.58]],.045],[[[.66,.26],[.63,.25]],.05]]],horse:['Gray',[[[[.33,.16],[.33,.3]],.035],[[[.34,.93],[.42,.93]],.03]]]}
 const RED='rgb(255,38,38)',BLUE=a=>`rgba(127,208,255,${a})`,MS=3000
-let st,cur='skyline',way='both',tool=true,ptr=null,hand=null,view={x:0,y:0,w:1,h:1}
+let st,cur='skyline',way='both',tool=true,ptr=null,hand=null,lit=-1,all=false,view={x:0,y:0,w:1,h:1}
 const S=()=>st[cur],size=()=>+$('size').value/100,feather=()=>+$('feather').value/100
 function fresh(){for(const k in st||{})for(const f of st[k].fills)clearTimeout(f.t)
  st={};for(const k in P)st[k]={strokes:P[k][1].map(([p,r])=>({p:p.map(a=>[...a]),r,f:.3})),fills:[],gone:null,sel:-1,n:0}}
@@ -150,23 +151,28 @@ function layer(fn,alpha){const o=$('over'),c=C(o.width,o.height),g=c.getContext(
 const edge=(list,k,w,ink,alpha)=>layer(g=>{shape(g,list,k,w/2,ink);g.globalCompositeOperation='destination-out';shape(g,list,k,-w/2,'#000')},alpha)
 const one=()=>1,soft=s=>1-s.f
 function marks(list,state){if(!list.length)return;const soften=list.filter(s=>s.f>.01)
+ if(state==='shown'){edge(list,one,3,'#000',.6);edge(list,one,1,'#fff',.9);return}
  if(way==='today'||state==='chosen'){const a=state==='making'?.33:.67
-  if(way!=='today')edge(list,one,3,'#000',.5)
-  edge(list,one,1,BLUE(1),a);if(state!=='making')edge(soften,soft,1,BLUE(1),.25);return}
+  if(way!=='today')edge(list,one,all?5:3,'#000',all?.75:.5)
+  edge(list,one,way!=='today'&&all?2.5:1,BLUE(1),way!=='today'&&all?1:a);if(state!=='making')edge(soften,soft,1,BLUE(1),.25);return}
  if(way!=='line')layer(g=>shape(g,list,one,0,RED),+$('str').value/100)
  if(way!=='tint'){edge(soften,soft,3,'#000',.38);edge(soften,soft,1,'#fff',.6);edge(list,one,4,'#000',.75);edge(list,one,1.5,'#fff',1)}}
 function over(){const o=$('over'),g=o.getContext('2d'),s=S();g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,o.width,o.height);g.scale(dpr(),dpr())
  for(const f of s.fills)if(!f.done)marks(f.strokes,'making')
- if(s.fills[s.sel]?.done)marks(s.fills[s.sel].strokes,'chosen')
+ if(all)s.fills.forEach((f,i)=>{if(f.done&&i!==s.sel&&i!==lit)marks(f.strokes,'shown')})
+ if(s.fills[s.sel]?.done&&lit!==s.sel)marks(s.fills[s.sel].strokes,'chosen')
+ if(s.fills[lit]?.done)marks(s.fills[lit].strokes,'lit')
  if(tool)marks(s.strokes,'painted')
  if(tool&&ptr&&!hand)for(const[k,a,h]of[[1,.8,1],[1-feather(),.31,0]]){const r=Math.max(size()*view.w*k,.5);for(const[ink,w]of h?[['rgba(0,0,0,.5)',3],[BLUE(a),1]]:[[BLUE(a),1]]){g.strokeStyle=ink;g.lineWidth=w;g.beginPath();g.arc(ptr[0],ptr[1],r,0,7);g.stroke()}}
- o.classList.toggle('off',!tool)}
+ o.classList.toggle('off',!tool);o.classList.toggle('hit',!tool&&under()>=0)}
+// The topmost shown repair under the pointer, or -1.
+function under(){if(!all||!ptr)return -1;const q={p:[part(ptr)],r:0};return S().fills.findLastIndex(f=>f.done&&f.strokes.some(s=>near(q,s)))}
 // The stand-in for a fill: the area's surround drawn into it, from coarse to fine.
 function smooth(c,list){const old=view;view={w:c.width};const a=C(c.width,c.height),g=a.getContext('2d');g.drawImage(c,0,0);g.globalCompositeOperation='destination-out';shape(g,list,one,1,'#000');view=old
  const L=[a];while(Math.min(L.at(-1).width,L.at(-1).height)>2){const p=L.at(-1),n=C(p.width>>1,p.height>>1);n.getContext('2d').drawImage(p,0,0,n.width,n.height);L.push(n)}
  for(let i=L.length-2;i>=0;i--){const q=L[i].getContext('2d');q.globalCompositeOperation='destination-over';for(let j=0;j<6;j++)q.drawImage(L[i+1],0,0,L[i].width,L[i].height)}
  c.getContext('2d').drawImage(a,0,0)}
-function picture(){const im=$('im-'+cur),c=C(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);for(const f of S().fills)if(f.done)smooth(c,f.strokes)
+function picture(){const im=$('im-'+cur),c=C(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);const done=S().fills.filter(f=>f.done).flatMap(f=>f.strokes);if(done.length)smooth(c,done)
  const p=$('pic'),b=$('view').getBoundingClientRect(),m=innerWidth>700?22:0,z=Math.min((b.width-2*m)/c.width,(b.height-2*m)/c.height);view={w:c.width*z,h:c.height*z,x:(b.width-c.width*z)/2,y:(b.height-c.height*z)/2}
  for(const e of[p,$('over')]){e.style.cssText=`left:${view.x}px;top:${view.y}px;width:${view.w}px;height:${view.h}px`;e.width=Math.round(view.w*dpr());e.height=Math.round(view.h*dpr())}
  const g=p.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(c,0,0,p.width,p.height);over()}
@@ -176,8 +182,9 @@ function panel(){const s=S(),busy=s.fills.filter(f=>!f.done)
  $('strg').style.visibility=way==='tint'||way==='both'?'':'hidden';$('strv').textContent=$('str').value+'%'
  for(const i of['size','feather']){const e=$(i);e.style.setProperty('--p',(e.value-e.min)/(e.max-e.min)*100+'%');e.nextElementSibling.textContent=i==='size'?(+e.value).toFixed(1)+'%':e.value+'%'}
  $('fill').classList.toggle('pri',tool);$('fill').setAttribute('aria-pressed',tool);$('gen').hidden=!tool;$('gen').disabled=!s.strokes.length||!!hand
+ $('all').hidden=!s.fills.length;$('all').setAttribute('aria-pressed',all);$('all').classList.toggle('pri',all);const y=$('flist').scrollTop
  $('flist').innerHTML=s.fills.map((f,i)=>`<div class="fl${i===s.sel?' on':''}"><button class="n" data-sel="${i}" aria-pressed="${i===s.sel}">${f.name}</button>${i===s.sel?`<button class="x" data-del="${i}" aria-label="Remove ${f.name}"><svg class="i"><use href="#i-trash-2"/></svg></button>`:''}</div>`).join('')
- $('fname').textContent=P[cur][0];for(const b of document.querySelectorAll('[data-pic]'))b.setAttribute('aria-pressed',b.dataset.pic===cur)
+ $('flist').scrollTop=y;$('fname').textContent=P[cur][0];for(const b of document.querySelectorAll('[data-pic]'))b.setAttribute('aria-pressed',b.dataset.pic===cur)
  $('st').textContent=busy.length?`The fill model is at work on ${busy.map(f=>f.name).join(' and ')}`:tool&&s.strokes.length?`${num(s.strokes.length,'stroke')} painted. Enter makes the fill`:'';$('st').hidden=!$('st').textContent}
 const draw=()=>{panel();over()}
 const near=(a,b)=>{const pts=s=>s.p.flatMap((q,i)=>{const n=s.p[i+1];return n?Array.from({length:12},(_,t)=>[q[0]+(n[0]-q[0])*t/12,q[1]+(n[1]-q[1])*t/12]):[q]});const B=pts(b);return pts(a).some(x=>B.some(y=>Math.hypot(x[0]-y[0],x[1]-y[1])<=a.r+b.r))}
@@ -188,19 +195,26 @@ function generate(){const s=S();if(!tool||!s.strokes.length||hand)return;let are
  draw()}
 const at=e=>{const b=$('over').getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]},part=a=>[a[0]/view.w,a[1]/view.w]
 const o=$('over')
-o.onpointerdown=e=>{if(!tool||e.button)return;o.setPointerCapture(e.pointerId);ptr=at(e);hand={p:[part(ptr)],r:size(),f:feather()};S().strokes.push(hand);S().gone=null;draw()}
+o.onpointerdown=e=>{if(e.button)return;ptr=at(e);if(!tool){const i=under();if(i>=0){S().sel=i;draw();document.querySelector('.fl.on').scrollIntoView({block:'nearest'})}return}o.setPointerCapture(e.pointerId);ptr=at(e);hand={p:[part(ptr)],r:size(),f:feather()};S().strokes.push(hand);S().gone=null;draw()}
 o.onpointermove=e=>{ptr=at(e);if(hand){const q=part(ptr),l=hand.p.at(-1);if(Math.hypot(q[0]-l[0],q[1]-l[1])>hand.r/6)hand.p.push(q)}over()}
 o.onpointerup=o.onpointercancel=e=>{if(hand){hand=null;if(e.pointerType==='touch')ptr=null;draw()}};o.onpointerleave=()=>{if(!hand){ptr=null;over()}}
 o.onwheel=e=>{if(!tool)return;e.preventDefault();const d=(e.deltaY||e.deltaX)<0?1:-1;if(e.shiftKey)$('feather').value=+$('feather').value+5*d;else $('size').value=Math.max(+$('size').value*1.1**d,+$('size').value+(d>0?.1:-9));draw()}
+// Resting on a row shows its repair.
+$('flist').onpointerover=e=>{const r=e.target.closest('.fl');lit=r&&e.pointerType!=='touch'?[...r.parentNode.children].indexOf(r):-1;over()}
+$('flist').onpointerleave=()=>{lit=-1;over()}
+// Twelve finished repairs, spread over the photo like dust.
+function many(){const s=S(),h=view.h/view.w;for(const f of s.fills)clearTimeout(f.t);s.strokes=[];s.gone=null;s.sel=-1;s.n=12
+ s.fills=Array.from({length:12},(_,i)=>{const x=.07+.86*(i*.618%1),y=h*(.08+.84*(i+.5)/12),r=.009+.004*(i%4);return{name:'Fill '+(i+1),done:true,strokes:[{p:i%3?[[x,y]]:[[x,y],[x+.03,y+.01]],r,f:.3}]}});tool=false;picture();draw()}
 function undo(){const s=S();if(hand)return;if(s.strokes.length)s.strokes.pop();else if(s.gone){s.strokes=s.gone;s.gone=null}draw()}
 // As greycard does: Esc drops the strokes, then lets go of the chosen repair, then puts the tool down.
 addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.target.closest('button')){e.preventDefault();generate()}
  else if(e.key==='Escape'&&!hand){const s=S();if(tool&&s.strokes.length){s.gone=s.strokes;s.strokes=[]}else if(s.sel!==-1)s.sel=-1;else tool=false;draw()}
+ else if(e.key.toLowerCase()==='o'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(!e.repeat&&S().fills.length){all=!all;draw()}}
  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo()}})
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(e.detail)b.blur();const d=b.dataset,s=S()
- if(d.way){way=d.way;draw()}else if(d.pic){cur=d.pic;ptr=null;picture();draw()}
- else if(d.sel){s.sel=s.sel===+d.sel?-1:+d.sel;draw()}else if(d.del){clearTimeout(s.fills[d.del].t);s.fills.splice(d.del,1);s.sel=-1;picture();draw()}
- else if(b.id==='gen')generate();else if(b.id==='fill'){tool=!tool;draw()}else if(b.id==='again'){fresh();tool=true;way='both';$('str').value=30;$('size').value=3;$('feather').value=30;picture();draw()}})
+ if(d.way){way=d.way;draw()}else if(d.pic){cur=d.pic;ptr=null;lit=-1;picture();draw()}
+ else if(d.sel){s.sel=s.sel===+d.sel?-1:+d.sel;draw()}else if(d.del){clearTimeout(s.fills[d.del].t);s.fills.splice(d.del,1);s.sel=lit=-1;picture();draw()}
+ else if(b.id==='gen')generate();else if(b.id==='fill'){tool=!tool;draw()}else if(b.id==='all'){all=!all;draw()}else if(b.id==='many')many();else if(b.id==='again'){fresh();tool=true;all=false;lit=-1;way='both';$('str').value=30;$('size').value=3;$('feather').value=30;picture();draw()}})
 for(const i of['str','size','feather'])$(i).oninput=draw
 addEventListener('resize',picture)
 $('strip').innerHTML=Object.keys(P).map(k=>`<button data-pic="${k}" title="${P[k][0]}"><img id="im-${k}" alt="${P[k][0]}" src="${IM[k]}"></button>`).join('')
