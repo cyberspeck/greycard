@@ -1177,9 +1177,11 @@ Requests nobody has agreed to yet. A line here is not a promise.
       machine at the default thread count, because a batch ends at its
       one second (PR 1250); names asked for
 - [ ] Windows Smart App Control refuses onnxruntime.dll, which our build
-      links and nobody signs, so every AI feature is off: ask SignPath
-      to sign it and webgpu_dawn.dll, and offer Microsoft's CPU runtime
-      when ours will not load (issue 1264)
+      links and nobody signs: ask SignPath to sign it and
+      webgpu_dawn.dll; the offer of Microsoft's CPU runtime is in
+      (§1172) and wants a try on a PC with Smart App Control on, with
+      its start-up cost and whether Windows repeats its notice at each
+      start (issue 1264)
 
 ### The interface
 
@@ -1854,6 +1856,12 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       color in the deepest shadow patch after the raise than before,
       while brighter patches gain; holding the network's coarse color to
       the input's is the likely fix
+- [ ] Noise in clumps, the lowered floor (§1165, 2026-12-31): the cache
+      recipes were left alone, so a build of master from before it may
+      keep edited pictures of a clumped frame until the edit changes;
+      `white_noise_is_not_raised` runs at the loud level only; no scene
+      pins the floor, only number checks; no real high-ISO raw of our
+      own is in the survey
 
 ### Masks, fill, and models
 
@@ -2146,6 +2154,21 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       (read-only, or waiting on its shape) still takes up the dropper,
       with Film off and no shape; Esc gets out. Arm the dropper only if
       the shape stayed (PR 1011's review, 2026-12-31)
+- [ ] A mask's shape actions (PR 1248, our fixes reviewed 2026-12-31):
+      on a brush begun with Erase, the menu's Convert words are stale
+      after a Subtract stroke until the next refresh (call
+      `shapes::show_modes` when a stroke ends); a brush that cuts by its
+      strokes still reads + Brush in its row
+- [ ] The shipped presets and a mask that waits for its model (§1173,
+      reviewed 2026-12-31): while a shape is being made the film holds
+      the mask back but the finish does not, so a mask with both light
+      and color shows half of itself for those seconds; no test runs the
+      worker's own call with the real People model; nothing checks a
+      preset's output for a not-a-number going into the finish (after
+      glow, clarity, and dehaze) or entering `finish_pixel_output`
+      before its clamp; the contributor's longer page for each preset
+      (settings, stronger and weaker values, tips) is not in the guide,
+      only a line each
 
 ### Develop tools and film
 
