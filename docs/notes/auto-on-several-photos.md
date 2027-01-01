@@ -40,8 +40,9 @@ What the engine adds to an edit is not a user's change: the denoise
 blend from the ISO, which a raw's first open seeds, and the source it
 picks for a repair. The press does not write the blend. The frame takes
 it with its light, or at its open if that comes first, in its line and
-on the panel together. To know the ISO, the press reads the metadata
-of raws never developed on the window's thread, as Sync does.
+on the panel together. To know the ISO, the metadata of raws never
+developed is read on a thread of its own before the run begins, as the
+mosaics are for a sync, and kept for the session.
 
 The export queue's view shows other files, and none of them may be
 edited there. The run waits until the view is left, and the frame in

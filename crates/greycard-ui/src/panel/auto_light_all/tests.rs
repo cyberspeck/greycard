@@ -211,6 +211,48 @@ fn a_denoise_strength_moved_on_a_fresh_raw_is_a_change() {
     }
 }
 
+/// The press returns with the reads out; the run begins once they are
+/// in, its steps standing at the press.
+#[test]
+fn the_isos_of_fresh_raws_are_read_off_the_windows_thread() {
+    let dir = crate::testing::scratch_dir("auto-isos");
+    let files: Vec<_> = (0..2).map(|i| dir.join(format!("{i}.dng"))).collect();
+    for f in &files {
+        let scene = |x: usize, y: usize| crate::testing::textured(x, y, 48);
+        let mut dng = crate::testing::LinearDng::of("Greycard", "Test Body", &scene);
+        dng.iso = Some(200);
+        dng.write(f, 48, 32);
+    }
+    let b = Batch::of(files);
+    crate::rows::HOLD_MOSAICS.with(|h| h.set(true));
+    b.app.invoke_light_auto();
+    assert!(b.sent().is_none(), "nothing begun");
+    assert_eq!(b.status(), "reading 2 frames...");
+    assert_eq!(b.state.borrow().views.loads.whats(), ["Auto light"]);
+    let after = Order::act();
+    let land = || crate::rows::land_pending(&b.state, &b.app, &b.worker);
+    assert_eq!(land(), 1);
+    assert_eq!(b.status(), "", "the reading line gone");
+    for c in [0, 1] {
+        assert_eq!(b.sent_cell(), Some(c));
+        {
+            let st = b.state.borrow();
+            let sent = st.work.auto_light.run.as_ref().unwrap().sent.as_ref();
+            let sent = sent.unwrap();
+            let blend = greycard_edit::Noise::blend_for_iso(Some(200));
+            assert_eq!(sent.edit.noise.learned_strength, blend);
+            assert!(sent.at.tick() < after.tick());
+        }
+        b.answer(1.0);
+    }
+    assert_eq!(b.status(), "Auto set on 2 frames");
+    // Read once a session: the next press begins at once.
+    b.app.invoke_light_auto();
+    assert_eq!(b.sent_cell(), Some(0));
+    assert_eq!(land(), 0);
+    crate::rows::HOLD_MOSAICS.with(|h| h.set(false));
+}
+
 #[test]
 fn a_frame_opened_meanwhile_takes_its_light_through_the_panel() {
     let b = Batch::of(folder(3));

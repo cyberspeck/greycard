@@ -1200,12 +1200,14 @@ pub(crate) fn request_in(
 
 /// What a request reads of a frame's file off the window's thread
 /// before its action runs: its mosaic, or how it stands
-/// (`decode::stance_path`: its orientation and its size); or the camera
-/// profile directory's first listing ([`after_profiles`]).
+/// (`decode::stance_path`: its orientation and its size), or the learned
+/// denoiser's blend for its ISO; or the camera profile directory's first
+/// listing ([`after_profiles`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Wanted {
     Mosaic(PathBuf),
     Stance(PathBuf),
+    Blend(PathBuf),
     Profiles(PathBuf),
 }
 
@@ -1215,6 +1217,8 @@ pub(crate) enum Found {
     Mosaic(PathBuf, crate::panel::browser::OpenMosaic),
     /// None where the file would not say, said in the log.
     Stance(PathBuf, Option<greycard_core::decode::Stance>),
+    /// None where the file would not say, said in the log.
+    Blend(PathBuf, Option<f32>),
     /// The listing is held where `assets::profiles_for_sync` finds it.
     Profiles,
 }
@@ -1222,7 +1226,8 @@ pub(crate) enum Found {
 /// `action` on `frames` once `paths` are read, for a request whose
 /// action is running and finds it needs them (a sync carrying a
 /// demosaic onto frames the library has not indexed yet, a paste or a
-/// sync carrying a crop onto frames whose stance is not known). Run now
+/// sync carrying a crop onto frames whose stance is not known, Auto on
+/// raws never developed, whose ISO seeds their denoise). Run now
 /// when there are none to read; else queued at the front, ahead of
 /// every request behind the one running, read on a thread of their own
 /// and kept for the session (`browser::learn_mosaic`, the stances
@@ -1260,7 +1265,7 @@ pub(crate) fn after_mosaics(
         let mut files: Vec<&Path> = paths
             .iter()
             .flat_map(|w| match w {
-                Wanted::Mosaic(p) | Wanted::Stance(p) => vec![p.as_path()],
+                Wanted::Mosaic(p) | Wanted::Stance(p) | Wanted::Blend(p) => vec![p.as_path()],
                 Wanted::Profiles(_) => frames.iter().map(|k| k.path.as_path()).collect(),
             })
             .collect();
@@ -1444,8 +1449,8 @@ fn read_mosaics_here(paths: Vec<Wanted>) -> Vec<Found> {
 /// Each of `paths` read: a mosaic from its image description
 /// (`decode::mosaic_path`, a millisecond or two locally), a file that
 /// will not say unreadable; a stance from the file's header
-/// (`decode::stance_path`), none where it will not say. Each said in
-/// the log when it fails.
+/// (`decode::stance_path`), none where it will not say; a blend from its
+/// metadata, likewise. Each said in the log when it fails.
 fn read_mosaics(paths: Vec<Wanted>) -> Vec<Found> {
     use crate::panel::browser::OpenMosaic;
     paths
@@ -1470,6 +1475,13 @@ fn read_mosaics(paths: Vec<Wanted>) -> Vec<Found> {
                     .ok();
                 Found::Stance(path, s)
             }
+            Wanted::Blend(path) => {
+                let blend = greycard_core::decode::probe_path(&path)
+                    .inspect_err(|e| tracing::warn!("{}: metadata: {e}", file_name(&path)))
+                    .ok()
+                    .map(|p| greycard_edit::Noise::blend_for_iso(p.iso));
+                Found::Blend(path, blend)
+            }
             Wanted::Profiles(dir) => {
                 greycard_edit_io::profiles::refresh_in(&dir, false, &[]);
                 Found::Profiles
@@ -1486,7 +1498,10 @@ fn learn(st: &mut State, app: &App, read: Vec<Found>) {
             Found::Stance(path, Some(s)) => {
                 st.develop.stances.insert(path, s);
             }
-            Found::Stance(_, None) | Found::Profiles => {}
+            Found::Blend(path, Some(blend)) => {
+                st.work.auto_light.blends.insert(path, blend);
+            }
+            Found::Stance(_, None) | Found::Blend(_, None) | Found::Profiles => {}
         }
     }
 }

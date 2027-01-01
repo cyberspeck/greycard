@@ -11,6 +11,7 @@
 //! another folder needs nothing taken out of the worker's queue.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use greycard_core::stop::Stop;
@@ -30,6 +31,10 @@ pub(crate) struct All {
     run: Option<Run>,
     /// The last run's number, so an answer for one stopped is let go.
     runs: u64,
+    /// The learned denoiser's blends for the ISOs of raws never developed,
+    /// read off the window's thread before their run and kept for the
+    /// session.
+    pub(crate) blends: HashMap<PathBuf, f32>,
 }
 
 /// The frames of a press still to take their light, and what came of
@@ -154,10 +159,56 @@ pub(crate) fn pressed(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>) {
         crate::rows::Scope::Line,
         crate::rows::Request::AutoLight,
         Box::new(|state, app, worker, at| {
-            let cells: Vec<usize> = at.into_iter().flatten().collect();
-            begin(&mut state.borrow_mut(), app, worker, &cells);
+            // The ISOs of the raws never developed are read off this
+            // thread first, and the run begins when they are in.
+            let (unread, frames) = {
+                let st = state.borrow();
+                let cells: Vec<usize> = at.into_iter().flatten().collect();
+                let frames = cells.iter().filter_map(|&c| st.key_of(c)).collect();
+                (blends_unread(&st, &cells), frames)
+            };
+            crate::rows::after_mosaics(
+                state,
+                app,
+                worker,
+                unread,
+                frames,
+                crate::rows::Scope::Line,
+                crate::rows::Request::AutoLight,
+                Box::new(|state, app, worker, at| {
+                    let cells: Vec<usize> = at.into_iter().flatten().collect();
+                    let mut st = state.borrow_mut();
+                    reading_said(&mut st, app);
+                    begin(&mut st, app, worker, &cells);
+                }),
+            );
         }),
     );
+}
+
+/// The raws among `cells` whose ISO's blend a run needs and the session
+/// has not read, each file once.
+fn blends_unread(st: &State, cells: &[usize]) -> Vec<crate::rows::Wanted> {
+    use crate::rows::{is_loaded, is_offline, wants_seed};
+    let known = &st.work.auto_light.blends;
+    let mut once = HashSet::new();
+    (cells.iter().copied())
+        .filter(|&c| is_loaded(st, c) && !is_offline(st, c) && wants_seed(st, c))
+        .filter_map(|c| st.path_at(c))
+        .filter(|&p| !known.contains_key(p) && once.insert(p))
+        .map(|p| crate::rows::Wanted::Blend(p.clone()))
+        .collect()
+}
+
+/// The ISOs read: the line that said so goes, where it is still up. The
+/// run says nothing there until it ends. A pick's line is the pick's.
+fn reading_said(st: &mut State, app: &App) {
+    if st.views.pick_pending.is_none()
+        && let Some(line) = st.views.reading_line.take()
+        && app.get_status() == line.as_str()
+    {
+        app.set_status("".into());
+    }
 }
 
 /// Auto over `cells`, their sidecars read: added to the run under way,
@@ -232,9 +283,9 @@ fn look(st: &mut State, app: &App, worker: &Worker, c: usize) -> Result<(Edit, u
         return Err(End::Failed(tr!("its shape could not be read")));
     };
     if crate::rows::wants_seed(st, c)
-        && let Some(p) = crate::panel::sync::probe(st, c)
+        && let Some(blend) = (st.path_at(c)).and_then(|p| st.work.auto_light.blends.get(p))
     {
-        edit.noise.learned_strength = greycard_edit::Noise::blend_for_iso(p.iso);
+        edit.noise.learned_strength = *blend;
     }
     Ok((edit, turn))
 }
