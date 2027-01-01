@@ -101,7 +101,7 @@ altogether needs a phrase the table doesn't have.
 
 **The file.** A build before this keeps a part on the route `face` as it
 came but makes nothing of it, which shows another picture, so an edit
-with one holds a feature level of its own, 49, and an earlier build opens
+with one holds a feature level of its own, 50, and an earlier build opens
 the file read-only (§724). A part on `whole` holds none. 43, 44, and 48
 are on the levels' list of those promised until they land: 43 is left to
 the fine edges of pull request 1146, and 48 to pull request 1170. The
