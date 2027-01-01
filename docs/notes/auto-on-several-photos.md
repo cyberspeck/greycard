@@ -42,7 +42,9 @@ picks for a repair. The press does not write the blend. The frame takes
 it with its light, or at its open if that comes first, in its line and
 on the panel together. To know the ISO, the metadata of raws never
 developed is read on a thread of its own before the run begins, as the
-mosaics are for a sync, and kept for the session.
+mosaics are for a sync, and kept for the session. The open frame's edit
+and turn are kept from before that read, so a change made meanwhile
+counts as one.
 
 The export queue's view shows other files, and none of them may be
 edited there. The run waits until the view is left, and the frame in

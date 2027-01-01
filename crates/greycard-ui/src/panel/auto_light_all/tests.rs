@@ -211,11 +211,9 @@ fn a_denoise_strength_moved_on_a_fresh_raw_is_a_change() {
     }
 }
 
-/// The press returns with the reads out; the run begins once they are
-/// in, its steps standing at the press.
-#[test]
-fn the_isos_of_fresh_raws_are_read_off_the_windows_thread() {
-    let dir = crate::testing::scratch_dir("auto-isos");
+/// Two raws never developed, at ISO 200.
+fn fresh_raws(what: &str) -> (crate::testing::Scratch, Vec<PathBuf>) {
+    let dir = crate::testing::scratch_dir(what);
     let files: Vec<_> = (0..2).map(|i| dir.join(format!("{i}.dng"))).collect();
     for f in &files {
         let scene = |x: usize, y: usize| crate::testing::textured(x, y, 48);
@@ -223,6 +221,55 @@ fn the_isos_of_fresh_raws_are_read_off_the_windows_thread() {
         dng.iso = Some(200);
         dng.write(f, 48, 32);
     }
+    (dir, files)
+}
+
+/// The open frame is the user's while the ISOs are read: what is done to
+/// it then is a change since the press.
+#[test]
+fn the_open_frame_changed_while_the_isos_are_read_is_left() {
+    let (_dir, files) = fresh_raws("auto-isos-changed");
+    let b = Batch::of(files);
+    crate::rows::HOLD_MOSAICS.with(|h| h.set(true));
+    b.app.invoke_light_auto();
+    b.app.set_exposure(0.4);
+    crate::rows::land_pending(&b.state, &b.app, &b.worker);
+    crate::rows::HOLD_MOSAICS.with(|h| h.set(false));
+    assert_eq!(b.sent_cell(), Some(1));
+    b.answer(1.0);
+    assert!(b.sent().is_none());
+    assert_eq!(b.app.get_exposure(), 0.4);
+    assert_eq!([0, 1].map(|c| b.autos(c)), [0, 1]);
+    assert_eq!(b.status(), "Auto set on 1 frame, 1 changed since");
+}
+
+/// The blend its own open brings meanwhile is the engine's, no change.
+#[test]
+fn the_open_frames_blend_landing_while_the_isos_are_read_is_no_change() {
+    let (_dir, files) = fresh_raws("auto-isos-blend");
+    let b = Batch::of(files);
+    crate::rows::HOLD_MOSAICS.with(|h| h.set(true));
+    b.app.invoke_light_auto();
+    {
+        let mut st = b.state.borrow_mut();
+        let blend = greycard_edit::Noise::blend_for_iso(Some(200));
+        assert!(crate::rows::seed_landed(&mut st, 0, blend));
+        crate::panel::edit::blend_landed(&mut st, &b.app, blend);
+    }
+    crate::rows::land_pending(&b.state, &b.app, &b.worker);
+    crate::rows::HOLD_MOSAICS.with(|h| h.set(false));
+    assert_eq!(b.sent_cell(), Some(0));
+    b.answer(1.0);
+    b.answer(1.0);
+    assert_eq!([0, 1].map(|c| b.autos(c)), [1, 1]);
+    assert_eq!(b.status(), "Auto set on 2 frames");
+}
+
+/// The press returns with the reads out; the run begins once they are
+/// in, its steps standing at the press.
+#[test]
+fn the_isos_of_fresh_raws_are_read_off_the_windows_thread() {
+    let (_dir, files) = fresh_raws("auto-isos");
     let b = Batch::of(files);
     crate::rows::HOLD_MOSAICS.with(|h| h.set(true));
     b.app.invoke_light_auto();

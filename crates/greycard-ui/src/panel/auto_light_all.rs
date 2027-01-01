@@ -63,6 +63,53 @@ struct Waiting {
     at: Order,
 }
 
+/// The open frame as the panel held it at the press, for what the user
+/// does to it while the ISOs are read.
+struct Open {
+    frame: Frame,
+    edit: Edit,
+    turn: u8,
+    /// Its line still waited for its ISO's blend.
+    unseeded: bool,
+}
+
+impl Open {
+    fn of(st: &State, app: &App) -> Option<Self> {
+        let c = st.current.filter(|&c| on_panel(st, c))?;
+        Some(Self {
+            frame: st.key_of(c)?,
+            edit: read_edit(app, &st.develop.edit, st.develop.target),
+            turn: st.sidecar_at(c)?.turn,
+            unseeded: crate::rows::wants_seed(st, c),
+        })
+    }
+
+    /// Whether cell `c`, the same frame, was edited or turned since. What
+    /// the engine adds is no change, as in [`as_pressed`].
+    fn changed(&self, st: &State, app: &App, c: usize) -> bool {
+        let now = if on_panel(st, c) {
+            Some(read_edit(app, &st.develop.edit, st.develop.target))
+        } else {
+            st.line(c).and_then(|l| l.ready().cloned())
+        };
+        let Some(now) = now else {
+            return true;
+        };
+        let mut pressed = self.edit.clone();
+        pressed.retouch.take_sources(&now.retouch.patches);
+        let strength = now.noise.learned_strength;
+        let blend = (st.path_at(c)).and_then(|p| st.work.auto_light.blends.get(p));
+        // The open's own develop may have brought the blend meanwhile.
+        if self.unseeded
+            && pressed.noise.learned_strength == Edit::default().noise.learned_strength
+            && blend == Some(&strength)
+        {
+            pressed.noise.learned_strength = strength;
+        }
+        now != pressed || st.sidecar_at(c).is_none_or(|s| s.turn != self.turn)
+    }
+}
+
 #[derive(Debug, PartialEq)]
 enum End {
     /// Auto's light is on it, set now or there already.
@@ -169,11 +216,11 @@ pub(crate) fn pressed(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>) {
         Box::new(|state, app, worker, at| {
             // The ISOs of the raws never developed are read off this
             // thread first, and the run begins when they are in.
-            let (unread, frames) = {
+            let (unread, frames, open) = {
                 let st = state.borrow();
                 let cells: Vec<usize> = at.into_iter().flatten().collect();
                 let frames = cells.iter().filter_map(|&c| st.key_of(c)).collect();
-                (blends_unread(&st, &cells), frames)
+                (blends_unread(&st, &cells), frames, Open::of(&st, app))
             };
             let read = !unread.is_empty();
             crate::rows::after_mosaics(
@@ -190,7 +237,7 @@ pub(crate) fn pressed(state: &Rc<Shared>, app: &App, worker: &Rc<Worker>) {
                     if read {
                         reading_said(&mut st, app);
                     }
-                    begin(&mut st, app, worker, &cells);
+                    begin(&mut st, app, worker, &cells, open.as_ref());
                 }),
             );
         }),
@@ -223,8 +270,9 @@ fn reading_said(st: &mut State, app: &App) {
 }
 
 /// Auto over `cells`, their sidecars read: added to the run under way,
-/// if any, but for those it still has waiting.
-fn begin(st: &mut State, app: &App, worker: &Worker, cells: &[usize]) {
+/// if any, but for those it still has waiting. `open` is the open frame
+/// at the press: changed since, it is left.
+fn begin(st: &mut State, app: &App, worker: &Worker, cells: &[usize], open: Option<&Open>) {
     let at = Order::act();
     let mut run = st.work.auto_light.run.take().unwrap_or_else(|| {
         st.work.auto_light.runs += 1;
@@ -238,6 +286,10 @@ fn begin(st: &mut State, app: &App, worker: &Worker, cells: &[usize]) {
             continue;
         };
         if (run.sent.iter().chain(&run.waiting)).any(|w| w.frame == frame) {
+            continue;
+        }
+        if open.is_some_and(|o| o.frame == frame && o.changed(st, app, c)) {
+            run.ended.insert(frame, End::Changed);
             continue;
         }
         match look(st, app, worker, c) {
